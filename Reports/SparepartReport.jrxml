@@ -1,0 +1,276 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<jasperReport xmlns="http://jasperreports.sourceforge.net/jasperreports"
+              xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+              xsi:schemaLocation="http://jasperreports.sourceforge.net/jasperreports http://jasperreports.sourceforge.net/xsd/jasperreport.xsd"
+              name="SparepartReport" language="java"
+              pageWidth="842" pageHeight="595" orientation="Landscape"
+              columnWidth="802" leftMargin="20" rightMargin="20"
+              topMargin="20" bottomMargin="20"
+              whenNoDataType="AllSectionsNoDetail">
+	<property name="com.jaspersoft.studio.data.defaultdataadapter" value="KaboyGarageMySQL"/>
+	<property name="net.sf.jasperreports.awt.ignore.missing.font" value="true"/>
+
+	<style name="TitleStyle" fontName="SansSerif" fontSize="17" isBold="true" forecolor="#212529" vAlign="Middle"/>
+	<style name="SubtitleStyle" fontName="SansSerif" fontSize="9" forecolor="#6C757D" vAlign="Middle"/>
+	<style name="HeaderStyle" fontName="SansSerif" fontSize="9" isBold="true" forecolor="#FFFFFF" vAlign="Middle"/>
+	<style name="GroupStyle" fontName="SansSerif" fontSize="10" isBold="true" forecolor="#2C3E50" vAlign="Middle"/>
+	<style name="DetailStyle" fontName="SansSerif" fontSize="9" forecolor="#212529" vAlign="Middle">
+		<conditionalStyle>
+			<conditionExpression><![CDATA[$V{rowNumber} % 2 == 0]]></conditionExpression>
+			<style backcolor="#F8F9FA"/>
+		</conditionalStyle>
+	</style>
+	<style name="StokStyle" fontName="SansSerif" fontSize="9" forecolor="#212529" vAlign="Middle">
+		<conditionalStyle>
+			<conditionExpression><![CDATA[$F{stok} <= $F{stok_minimal}]]></conditionExpression>
+			<style forecolor="#C0392B" isBold="true"/>
+		</conditionalStyle>
+	</style>
+	<style name="StatusStyle" fontName="SansSerif" fontSize="9" forecolor="#1E7E34" vAlign="Middle">
+		<conditionalStyle>
+			<conditionExpression><![CDATA[$F{stok} <= $F{stok_minimal}]]></conditionExpression>
+			<style forecolor="#C0392B" isBold="true"/>
+		</conditionalStyle>
+	</style>
+	<style name="TotalStyle" fontName="SansSerif" fontSize="10" isBold="true" forecolor="#212529" vAlign="Middle"/>
+	<style name="FooterStyle" fontName="SansSerif" fontSize="8" forecolor="#6C757D" vAlign="Middle"/>
+
+	<parameter name="ReportTitle" class="java.lang.String"/>
+
+	<queryString language="SQL">
+		<![CDATA[SELECT id, kode, nama, merk, kategori, harga, stok, stok_minimal, deskripsi,
+       (stok * harga) AS nilai_stok
+FROM spare_part
+ORDER BY kategori, nama]]>
+	</queryString>
+	<field name="id" class="java.lang.Long"/>
+	<field name="kode" class="java.lang.String"/>
+	<field name="nama" class="java.lang.String"/>
+	<field name="merk" class="java.lang.String"/>
+	<field name="kategori" class="java.lang.String"/>
+	<field name="harga" class="java.math.BigDecimal"/>
+	<field name="stok" class="java.lang.Integer"/>
+	<field name="stok_minimal" class="java.lang.Integer"/>
+	<field name="deskripsi" class="java.lang.String"/>
+	<field name="nilai_stok" class="java.math.BigDecimal"/>
+
+	<variable name="rowNumber" class="java.lang.Integer" calculation="Count">
+		<variableExpression><![CDATA[1]]></variableExpression>
+		<initialValueExpression><![CDATA[0]]></initialValueExpression>
+	</variable>
+	<variable name="totalNilaiKategori" class="java.math.BigDecimal" calculation="Sum"
+	          resetType="Group" resetGroup="KategoriGroup">
+		<variableExpression><![CDATA[$F{nilai_stok} != null ? $F{nilai_stok} : new java.math.BigDecimal(0)]]></variableExpression>
+		<initialValueExpression><![CDATA[new java.math.BigDecimal(0)]]></initialValueExpression>
+	</variable>
+	<variable name="totalNilaiStok" class="java.math.BigDecimal" calculation="Sum">
+		<variableExpression><![CDATA[$F{nilai_stok} != null ? $F{nilai_stok} : new java.math.BigDecimal(0)]]></variableExpression>
+		<initialValueExpression><![CDATA[new java.math.BigDecimal(0)]]></initialValueExpression>
+	</variable>
+
+	<group name="KategoriGroup" isStartNewPage="false">
+		<groupExpression><![CDATA[$F{kategori}]]></groupExpression>
+		<groupHeader>
+			<band height="26">
+				<rectangle>
+					<reportElement x="0" y="0" width="802" height="26" backcolor="#D9E1F2"/>
+					<graphicElement><pen lineWidth="0.0"/></graphicElement>
+				</rectangle>
+				<textField>
+					<reportElement x="10" y="0" width="400" height="26" style="GroupStyle"/>
+					<textElement verticalAlignment="Middle"/>
+					<textFieldExpression class="java.lang.String"><![CDATA["Kategori: " + ($F{kategori} != null ? $F{kategori} : "-")]]></textFieldExpression>
+				</textField>
+			</band>
+		</groupHeader>
+		<groupFooter>
+			<band height="24">
+				<rectangle>
+					<reportElement x="0" y="0" width="802" height="1" backcolor="#DEE2E6"/>
+					<graphicElement><pen lineWidth="0.0"/></graphicElement>
+				</rectangle>
+				<staticText>
+					<reportElement x="480" y="4" width="220" height="20" style="TotalStyle"/>
+					<textElement textAlignment="Right" verticalAlignment="Middle"/>
+					<text>Nilai stok kategori</text>
+				</staticText>
+				<textField pattern="#,##0.00">
+					<reportElement x="710" y="4" width="92" height="20" style="TotalStyle"/>
+					<textElement textAlignment="Right" verticalAlignment="Middle"/>
+					<textFieldExpression class="java.math.BigDecimal"><![CDATA[$V{totalNilaiKategori}]]></textFieldExpression>
+				</textField>
+			</band>
+		</groupFooter>
+	</group>
+
+	<title>
+		<band height="64">
+			<rectangle>
+				<reportElement x="0" y="0" width="802" height="64" backcolor="#FFFFFF"/>
+				<graphicElement><pen lineWidth="0.0"/></graphicElement>
+			</rectangle>
+			<rectangle>
+				<reportElement x="0" y="0" width="6" height="64" backcolor="#E67E22"/>
+				<graphicElement><pen lineWidth="0.0"/></graphicElement>
+			</rectangle>
+			<textField>
+				<reportElement x="18" y="10" width="560" height="24" style="TitleStyle"/>
+				<textElement/>
+				<textFieldExpression class="java.lang.String"><![CDATA[$P{ReportTitle} != null ? $P{ReportTitle} : "LAPORAN STOK SPARE PART"]]></textFieldExpression>
+			</textField>
+			<textField>
+				<reportElement x="18" y="36" width="560" height="16" style="SubtitleStyle"/>
+				<textElement/>
+				<textFieldExpression class="java.lang.String"><![CDATA["Kaboy Garage - Inventaris spare part dan nilai stok terkini"]]></textFieldExpression>
+			</textField>
+			<textField>
+				<reportElement x="580" y="24" width="210" height="16" style="SubtitleStyle"/>
+				<textElement textAlignment="Right"/>
+				<textFieldExpression class="java.lang.String"><![CDATA["Dicetak: " + new java.text.SimpleDateFormat("dd-MM-yyyy HH:mm").format(new java.util.Date())]]></textFieldExpression>
+			</textField>
+		</band>
+	</title>
+
+	<columnHeader>
+		<band height="28">
+			<rectangle>
+				<reportElement x="0" y="0" width="802" height="28" backcolor="#E67E22"/>
+				<graphicElement><pen lineWidth="0.0"/></graphicElement>
+			</rectangle>
+			<staticText>
+				<reportElement x="10" y="0" width="70" height="28" style="HeaderStyle"/>
+				<textElement verticalAlignment="Middle"/>
+				<text>Kode</text>
+			</staticText>
+			<staticText>
+				<reportElement x="85" y="0" width="180" height="28" style="HeaderStyle"/>
+				<textElement verticalAlignment="Middle"/>
+				<text>Nama Spare Part</text>
+			</staticText>
+			<staticText>
+				<reportElement x="270" y="0" width="95" height="28" style="HeaderStyle"/>
+				<textElement verticalAlignment="Middle"/>
+				<text>Merk</text>
+			</staticText>
+			<staticText>
+				<reportElement x="370" y="0" width="100" height="28" style="HeaderStyle"/>
+				<textElement textAlignment="Right" verticalAlignment="Middle"/>
+				<text>Harga</text>
+			</staticText>
+			<staticText>
+				<reportElement x="475" y="0" width="60" height="28" style="HeaderStyle"/>
+				<textElement textAlignment="Right" verticalAlignment="Middle"/>
+				<text>Stok</text>
+			</staticText>
+			<staticText>
+				<reportElement x="540" y="0" width="55" height="28" style="HeaderStyle"/>
+				<textElement textAlignment="Right" verticalAlignment="Middle"/>
+				<text>Min</text>
+			</staticText>
+			<staticText>
+				<reportElement x="600" y="0" width="110" height="28" style="HeaderStyle"/>
+				<textElement textAlignment="Right" verticalAlignment="Middle"/>
+				<text>Nilai Stok</text>
+			</staticText>
+			<staticText>
+				<reportElement x="715" y="0" width="85" height="28" style="HeaderStyle"/>
+				<textElement verticalAlignment="Middle"/>
+				<text>Status</text>
+			</staticText>
+		</band>
+	</columnHeader>
+
+	<detail>
+		<band height="22">
+			<textField>
+				<reportElement x="10" y="0" width="70" height="22" style="DetailStyle"/>
+				<textElement verticalAlignment="Middle"/>
+				<textFieldExpression class="java.lang.String"><![CDATA[$F{kode}]]></textFieldExpression>
+			</textField>
+			<textField>
+				<reportElement x="85" y="0" width="180" height="22" style="DetailStyle"/>
+				<textElement verticalAlignment="Middle"/>
+				<textFieldExpression class="java.lang.String"><![CDATA[$F{nama}]]></textFieldExpression>
+			</textField>
+			<textField>
+				<reportElement x="270" y="0" width="95" height="22" style="DetailStyle"/>
+				<textElement verticalAlignment="Middle"/>
+				<textFieldExpression class="java.lang.String"><![CDATA[$F{merk} != null ? $F{merk} : "-"]]></textFieldExpression>
+			</textField>
+			<textField pattern="#,##0.00">
+				<reportElement x="370" y="0" width="100" height="22" style="DetailStyle"/>
+				<textElement textAlignment="Right" verticalAlignment="Middle"/>
+				<textFieldExpression class="java.math.BigDecimal"><![CDATA[$F{harga}]]></textFieldExpression>
+			</textField>
+			<textField>
+				<reportElement x="475" y="0" width="60" height="22" style="StokStyle"/>
+				<textElement textAlignment="Right" verticalAlignment="Middle"/>
+				<textFieldExpression class="java.lang.Integer"><![CDATA[$F{stok}]]></textFieldExpression>
+			</textField>
+			<textField>
+				<reportElement x="540" y="0" width="55" height="22" style="DetailStyle"/>
+				<textElement textAlignment="Right" verticalAlignment="Middle"/>
+				<textFieldExpression class="java.lang.Integer"><![CDATA[$F{stok_minimal}]]></textFieldExpression>
+			</textField>
+			<textField pattern="#,##0.00">
+				<reportElement x="600" y="0" width="110" height="22" style="DetailStyle"/>
+				<textElement textAlignment="Right" verticalAlignment="Middle"/>
+				<textFieldExpression class="java.math.BigDecimal"><![CDATA[$F{nilai_stok} != null ? $F{nilai_stok} : new java.math.BigDecimal(0)]]></textFieldExpression>
+			</textField>
+			<textField>
+				<reportElement x="715" y="0" width="85" height="22" style="StatusStyle"/>
+				<textElement verticalAlignment="Middle"/>
+				<textFieldExpression class="java.lang.String"><![CDATA[$F{stok} <= $F{stok_minimal} ? "Menipis" : "Aman"]]></textFieldExpression>
+			</textField>
+		</band>
+	</detail>
+
+	<pageFooter>
+		<band height="24">
+			<textField>
+				<reportElement x="0" y="4" width="500" height="16" style="FooterStyle"/>
+				<textElement/>
+				<textFieldExpression class="java.lang.String"><![CDATA["Kaboy Garage - Laporan Stok Spare Part"]]></textFieldExpression>
+			</textField>
+			<textField>
+				<reportElement x="620" y="4" width="100" height="16" style="FooterStyle"/>
+				<textElement textAlignment="Right"/>
+				<textFieldExpression class="java.lang.String"><![CDATA["Halaman " + $V{PAGE_NUMBER} + " / "]]></textFieldExpression>
+			</textField>
+			<textField evaluationTime="Report">
+				<reportElement x="722" y="4" width="80" height="16" style="FooterStyle"/>
+				<textElement/>
+				<textFieldExpression class="java.lang.Integer"><![CDATA[$V{PAGE_NUMBER}]]></textFieldExpression>
+			</textField>
+		</band>
+	</pageFooter>
+
+	<summary>
+		<band height="42">
+			<rectangle>
+				<reportElement x="0" y="4" width="802" height="32" backcolor="#FDF2E9"/>
+				<graphicElement><pen lineWidth="0.0"/></graphicElement>
+			</rectangle>
+			<staticText>
+				<reportElement x="16" y="4" width="350" height="32" style="TotalStyle"/>
+				<textElement verticalAlignment="Middle"/>
+				<text>TOTAL NILAI STOK</text>
+			</staticText>
+			<staticText>
+				<reportElement x="520" y="4" width="100" height="32" style="TotalStyle"/>
+				<textElement textAlignment="Right" verticalAlignment="Middle"/>
+				<text>Total item</text>
+			</staticText>
+			<textField>
+				<reportElement x="625" y="4" width="50" height="32" style="TotalStyle"/>
+				<textElement textAlignment="Right" verticalAlignment="Middle"/>
+				<textFieldExpression class="java.lang.Long"><![CDATA[$V{REPORT_COUNT}]]></textFieldExpression>
+			</textField>
+			<textField pattern="#,##0.00">
+				<reportElement x="680" y="4" width="122" height="32" style="TotalStyle"/>
+				<textElement textAlignment="Right" verticalAlignment="Middle"/>
+				<textFieldExpression class="java.math.BigDecimal"><![CDATA[$V{totalNilaiStok}]]></textFieldExpression>
+			</textField>
+		</band>
+	</summary>
+</jasperReport>

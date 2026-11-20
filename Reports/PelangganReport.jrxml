@@ -1,0 +1,228 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<jasperReport xmlns="http://jasperreports.sourceforge.net/jasperreports"
+              xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+              xsi:schemaLocation="http://jasperreports.sourceforge.net/jasperreports http://jasperreports.sourceforge.net/xsd/jasperreport.xsd"
+              name="PelangganReport" language="java"
+              pageWidth="842" pageHeight="595" orientation="Landscape"
+              columnWidth="802" leftMargin="20" rightMargin="20"
+              topMargin="20" bottomMargin="20"
+              whenNoDataType="AllSectionsNoDetail">
+	<property name="com.jaspersoft.studio.data.defaultdataadapter" value="KaboyGarageMySQL"/>
+	<property name="net.sf.jasperreports.awt.ignore.missing.font" value="true"/>
+
+	<style name="TitleStyle" fontName="SansSerif" fontSize="17" isBold="true" forecolor="#212529" vAlign="Middle"/>
+	<style name="SubtitleStyle" fontName="SansSerif" fontSize="9" forecolor="#6C757D" vAlign="Middle"/>
+	<style name="HeaderStyle" fontName="SansSerif" fontSize="9" isBold="true" forecolor="#FFFFFF" vAlign="Middle"/>
+	<style name="DetailStyle" fontName="SansSerif" fontSize="9" forecolor="#212529" vAlign="Middle">
+		<conditionalStyle>
+			<conditionExpression><![CDATA[$V{rowNumber} % 2 == 0]]></conditionExpression>
+			<style backcolor="#F8F9FA"/>
+		</conditionalStyle>
+	</style>
+	<style name="TotalStyle" fontName="SansSerif" fontSize="10" isBold="true" forecolor="#212529" vAlign="Middle"/>
+	<style name="FooterStyle" fontName="SansSerif" fontSize="8" forecolor="#6C757D" vAlign="Middle"/>
+
+	<parameter name="ReportTitle" class="java.lang.String"/>
+
+	<queryString language="SQL">
+		<![CDATA[SELECT p.id, p.nama, p.no_hp, p.email, p.alamat,
+       COUNT(DISTINCT k.id) AS jumlah_kendaraan,
+       COUNT(DISTINCT ps.id) AS jumlah_layanan
+FROM pelanggan p
+LEFT JOIN kendaraan k ON p.id = k.pelanggan_id
+LEFT JOIN pendaftaran_servis ps ON p.id = ps.pelanggan_id
+GROUP BY p.id, p.nama, p.no_hp, p.email, p.alamat
+ORDER BY p.nama]]>
+	</queryString>
+	<field name="id" class="java.lang.Long"/>
+	<field name="nama" class="java.lang.String"/>
+	<field name="no_hp" class="java.lang.String"/>
+	<field name="email" class="java.lang.String"/>
+	<field name="alamat" class="java.lang.String"/>
+	<field name="jumlah_kendaraan" class="java.lang.Long"/>
+	<field name="jumlah_layanan" class="java.lang.Long"/>
+
+	<variable name="rowNumber" class="java.lang.Integer" calculation="Count">
+		<variableExpression><![CDATA[1]]></variableExpression>
+		<initialValueExpression><![CDATA[0]]></initialValueExpression>
+	</variable>
+	<variable name="totalKendaraan" class="java.lang.Long" calculation="Sum">
+		<variableExpression><![CDATA[$F{jumlah_kendaraan} != null ? $F{jumlah_kendaraan} : 0L]]></variableExpression>
+		<initialValueExpression><![CDATA[0L]]></initialValueExpression>
+	</variable>
+	<variable name="totalLayanan" class="java.lang.Long" calculation="Sum">
+		<variableExpression><![CDATA[$F{jumlah_layanan} != null ? $F{jumlah_layanan} : 0L]]></variableExpression>
+		<initialValueExpression><![CDATA[0L]]></initialValueExpression>
+	</variable>
+
+	<title>
+		<band height="64">
+			<rectangle>
+				<reportElement x="0" y="0" width="802" height="64" backcolor="#FFFFFF"/>
+				<graphicElement><pen lineWidth="0.0"/></graphicElement>
+			</rectangle>
+			<rectangle>
+				<reportElement x="0" y="0" width="6" height="64" backcolor="#E67E22"/>
+				<graphicElement><pen lineWidth="0.0"/></graphicElement>
+			</rectangle>
+			<textField>
+				<reportElement x="18" y="10" width="560" height="24" style="TitleStyle"/>
+				<textElement/>
+				<textFieldExpression class="java.lang.String"><![CDATA[$P{ReportTitle} != null ? $P{ReportTitle} : "LAPORAN PELANGGAN"]]></textFieldExpression>
+			</textField>
+			<textField>
+				<reportElement x="18" y="36" width="560" height="16" style="SubtitleStyle"/>
+				<textElement/>
+				<textFieldExpression class="java.lang.String"><![CDATA["Kaboy Garage - Rekap pelanggan, kendaraan, dan layanan servis"]]></textFieldExpression>
+			</textField>
+			<textField>
+				<reportElement x="580" y="24" width="210" height="16" style="SubtitleStyle"/>
+				<textElement textAlignment="Right"/>
+				<textFieldExpression class="java.lang.String"><![CDATA["Dicetak: " + new java.text.SimpleDateFormat("dd-MM-yyyy HH:mm").format(new java.util.Date())]]></textFieldExpression>
+			</textField>
+		</band>
+	</title>
+
+	<columnHeader>
+		<band height="28">
+			<rectangle>
+				<reportElement x="0" y="0" width="802" height="28" backcolor="#E67E22"/>
+				<graphicElement><pen lineWidth="0.0"/></graphicElement>
+			</rectangle>
+			<staticText>
+				<reportElement x="10" y="0" width="40" height="28" style="HeaderStyle"/>
+				<textElement textAlignment="Right" verticalAlignment="Middle"/>
+				<text>No</text>
+			</staticText>
+			<staticText>
+				<reportElement x="55" y="0" width="170" height="28" style="HeaderStyle"/>
+				<textElement verticalAlignment="Middle"/>
+				<text>Nama Pelanggan</text>
+			</staticText>
+			<staticText>
+				<reportElement x="230" y="0" width="110" height="28" style="HeaderStyle"/>
+				<textElement verticalAlignment="Middle"/>
+				<text>No. HP</text>
+			</staticText>
+			<staticText>
+				<reportElement x="345" y="0" width="165" height="28" style="HeaderStyle"/>
+				<textElement verticalAlignment="Middle"/>
+				<text>Email</text>
+			</staticText>
+			<staticText>
+				<reportElement x="515" y="0" width="80" height="28" style="HeaderStyle"/>
+				<textElement textAlignment="Right" verticalAlignment="Middle"/>
+				<text>Kendaraan</text>
+			</staticText>
+			<staticText>
+				<reportElement x="600" y="0" width="80" height="28" style="HeaderStyle"/>
+				<textElement textAlignment="Right" verticalAlignment="Middle"/>
+				<text>Layanan</text>
+			</staticText>
+			<staticText>
+				<reportElement x="685" y="0" width="115" height="28" style="HeaderStyle"/>
+				<textElement verticalAlignment="Middle"/>
+				<text>Alamat</text>
+			</staticText>
+		</band>
+	</columnHeader>
+
+	<detail>
+		<band height="24">
+			<textField>
+				<reportElement x="10" y="0" width="40" height="24" style="DetailStyle"/>
+				<textElement textAlignment="Right" verticalAlignment="Middle"/>
+				<textFieldExpression class="java.lang.String"><![CDATA[String.valueOf($V{rowNumber})]]></textFieldExpression>
+			</textField>
+			<textField>
+				<reportElement x="55" y="0" width="170" height="24" style="DetailStyle"/>
+				<textElement verticalAlignment="Middle"/>
+				<textFieldExpression class="java.lang.String"><![CDATA[$F{nama}]]></textFieldExpression>
+			</textField>
+			<textField>
+				<reportElement x="230" y="0" width="110" height="24" style="DetailStyle"/>
+				<textElement verticalAlignment="Middle"/>
+				<textFieldExpression class="java.lang.String"><![CDATA[$F{no_hp}]]></textFieldExpression>
+			</textField>
+			<textField>
+				<reportElement x="345" y="0" width="165" height="24" style="DetailStyle"/>
+				<textElement verticalAlignment="Middle"/>
+				<textFieldExpression class="java.lang.String"><![CDATA[$F{email} != null ? $F{email} : "-"]]></textFieldExpression>
+			</textField>
+			<textField>
+				<reportElement x="515" y="0" width="80" height="24" style="DetailStyle"/>
+				<textElement textAlignment="Right" verticalAlignment="Middle"/>
+				<textFieldExpression class="java.lang.Long"><![CDATA[$F{jumlah_kendaraan}]]></textFieldExpression>
+			</textField>
+			<textField>
+				<reportElement x="600" y="0" width="80" height="24" style="DetailStyle"/>
+				<textElement textAlignment="Right" verticalAlignment="Middle"/>
+				<textFieldExpression class="java.lang.Long"><![CDATA[$F{jumlah_layanan}]]></textFieldExpression>
+			</textField>
+			<textField>
+				<reportElement x="685" y="0" width="115" height="24" style="DetailStyle"/>
+				<textElement verticalAlignment="Middle"/>
+				<textFieldExpression class="java.lang.String"><![CDATA[$F{alamat} != null ? $F{alamat} : "-"]]></textFieldExpression>
+			</textField>
+		</band>
+	</detail>
+
+	<pageFooter>
+		<band height="24">
+			<textField>
+				<reportElement x="0" y="4" width="500" height="16" style="FooterStyle"/>
+				<textElement/>
+				<textFieldExpression class="java.lang.String"><![CDATA["Kaboy Garage - Laporan Pelanggan"]]></textFieldExpression>
+			</textField>
+			<textField>
+				<reportElement x="620" y="4" width="100" height="16" style="FooterStyle"/>
+				<textElement textAlignment="Right"/>
+				<textFieldExpression class="java.lang.String"><![CDATA["Halaman " + $V{PAGE_NUMBER} + " / "]]></textFieldExpression>
+			</textField>
+			<textField evaluationTime="Report">
+				<reportElement x="722" y="4" width="80" height="16" style="FooterStyle"/>
+				<textElement/>
+				<textFieldExpression class="java.lang.Integer"><![CDATA[$V{PAGE_NUMBER}]]></textFieldExpression>
+			</textField>
+		</band>
+	</pageFooter>
+
+	<summary>
+		<band height="42">
+			<rectangle>
+				<reportElement x="0" y="4" width="802" height="32" backcolor="#FDF2E9"/>
+				<graphicElement><pen lineWidth="0.0"/></graphicElement>
+			</rectangle>
+			<staticText>
+				<reportElement x="16" y="4" width="300" height="32" style="TotalStyle"/>
+				<textElement verticalAlignment="Middle"/>
+				<text>TOTAL PELANGGAN</text>
+			</staticText>
+			<textField>
+				<reportElement x="300" y="4" width="60" height="32" style="TotalStyle"/>
+				<textElement textAlignment="Right" verticalAlignment="Middle"/>
+				<textFieldExpression class="java.lang.Long"><![CDATA[$V{REPORT_COUNT}]]></textFieldExpression>
+			</textField>
+			<staticText>
+				<reportElement x="500" y="4" width="95" height="32" style="TotalStyle"/>
+				<textElement textAlignment="Right" verticalAlignment="Middle"/>
+				<text>Kendaraan</text>
+			</staticText>
+			<textField>
+				<reportElement x="600" y="4" width="60" height="32" style="TotalStyle"/>
+				<textElement textAlignment="Right" verticalAlignment="Middle"/>
+				<textFieldExpression class="java.lang.Long"><![CDATA[$V{totalKendaraan}]]></textFieldExpression>
+			</textField>
+			<staticText>
+				<reportElement x="675" y="4" width="70" height="32" style="TotalStyle"/>
+				<textElement textAlignment="Right" verticalAlignment="Middle"/>
+				<text>Layanan</text>
+			</staticText>
+			<textField>
+				<reportElement x="750" y="4" width="52" height="32" style="TotalStyle"/>
+				<textElement textAlignment="Right" verticalAlignment="Middle"/>
+				<textFieldExpression class="java.lang.Long"><![CDATA[$V{totalLayanan}]]></textFieldExpression>
+			</textField>
+		</band>
+	</summary>
+</jasperReport>
