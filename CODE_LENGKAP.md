@@ -1,1130 +1,453 @@
-# Kode Lengkap Kaboy Garage (Desktop Swing + MySQL)
+﻿# Kode Lengkap Kaboy Garage
 
-Dokumen ini dihasilkan dari source terbaru aplikasi desktop.
+Dokumen ini dihasilkan otomatis dari source project terbaru (Java 17, Spring Boot 3.1.5, Spring Data JPA, Maven).
 
-- **Nama** : Raka Pratama Putra Sodiq
-- **NPM** : 51423218
-- **Kelas** : 4IA24
+- Nama: Raka Pratama Putra Sodiq
+- NPM: 51423218
+- Kelas: 4IA24
 
-Kompilasi dari root project:
-
-```bat
-dir /s /b src\*.java > sources.txt
-javac --release 11 -encoding UTF-8 -cp lib\mysql-connector-j-8.3.0.jar -d build\classes @sources.txt
-java -cp "build\classes;lib\mysql-connector-j-8.3.0.jar" kaboygarage.gui.GuiMain
-```
+Build dan jalankan: `mvnw.cmd clean package -DskipTests` lalu `mvnw.cmd spring-boot:run`.
+Test: `mvnw.cmd test` (H2). Smoke test: lihat `demo-output.txt`.
 
 ---
 
-## src/kaboygarage/dao/AdminDao.java
+## build.bat
 
-```java
-package kaboygarage.dao;
+`$lang
+@echo off
+setlocal
+cd /d "%~dp0"
 
-import kaboygarage.db.DataAccessException;
-import kaboygarage.db.Database;
-import kaboygarage.model.Admin;
-import kaboygarage.util.PasswordUtil;
+set "MVN=mvn.cmd"
+where mvn.cmd >nul 2>nul
+if errorlevel 1 (
+    if exist "%USERPROFILE%\maven\apache-maven-3.9.6\bin\mvn.cmd" (
+        set "MVN=%USERPROFILE%\maven\apache-maven-3.9.6\bin\mvn.cmd"
+    ) else if exist "%~dp0mvnw.cmd" (
+        set "MVN=%~dp0mvnw.cmd"
+    ) else (
+        echo [GAGAL] Maven tidak ditemukan.
+        echo Install Maven 3.9+ dan pastikan perintah "mvn" ada di PATH,
+        echo atau jalankan lewat NetBeans / IntelliJ.
+        pause
+        exit /b 1
+    )
+)
 
-import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.SQLException;
+echo ============================================================
+echo  Build Kaboy Garage
+echo ============================================================
+call "%MVN%" -B clean package -DskipTests
+if errorlevel 1 (
+    echo.
+    echo [GAGAL] Build gagal.
+    pause
+    exit /b 1
+)
 
-/**
- * DAO untuk tabel admin dan proses login.
- */
-public class AdminDao {
+echo.
+echo ============================================================
+echo  Menjalankan aplikasi (Swing + web http://localhost:8080)
+echo ============================================================
+call "%MVN%" spring-boot:run
+endlocal
 
-    private static final String KOLOM =
-            "id, nama, no_hp, username, password_hash, aktif";
-
-    /**
-     * Mengembalikan Admin jika username dan password cocok, atau null jika salah.
-     */
-    public Admin login(String username, String password) {
-        Admin admin = findByUsername(username);
-        if (admin == null || !admin.isAktif()) {
-            return null;
-        }
-        if (!PasswordUtil.cocok(password, admin.getPasswordHash())) {
-            return null;
-        }
-        return admin;
-    }
-
-    public Admin findByUsername(String username) {
-        String sql = "SELECT " + KOLOM + " FROM admin WHERE username = ?";
-        try (Connection connection = Database.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setString(1, username);
-            try (ResultSet resultSet = statement.executeQuery()) {
-                return resultSet.next() ? map(resultSet) : null;
-            }
-        } catch (SQLException e) {
-            throw new DataAccessException("Gagal mencari admin: " + e.getMessage(), e);
-        }
-    }
-
-    private Admin map(ResultSet resultSet) throws SQLException {
-        Admin admin = new Admin(
-                resultSet.getString("nama"),
-                resultSet.getString("no_hp"),
-                resultSet.getString("username"),
-                resultSet.getString("password_hash"));
-        admin.setId(resultSet.getLong("id"));
-        admin.setAktif(resultSet.getBoolean("aktif"));
-        return admin;
-    }
-}
 ```
 
-## src/kaboygarage/dao/KendaraanDao.java
+## database/kaboy_garage.sql
 
-```java
-package kaboygarage.dao;
+`$lang
+-- =========================================================
+--  Database  : kaboy_garage
+--  Aplikasi  : Kaboy Garage (Desktop Swing)
+--  Login     : admin / admin123
+-- =========================================================
 
-import kaboygarage.db.DataAccessException;
-import kaboygarage.db.Database;
-import kaboygarage.model.Kendaraan;
-import kaboygarage.model.Pelanggan;
+CREATE DATABASE IF NOT EXISTS kaboy_garage
+    CHARACTER SET utf8mb4
+    COLLATE utf8mb4_unicode_ci;
 
-import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.SQLException;
-import java.sql.Statement;
-import java.util.ArrayList;
-import java.util.List;
+USE kaboy_garage;
 
-/**
- * DAO untuk tabel kendaraan.
- */
-public class KendaraanDao {
+-- ---------------------------------------------------------
+-- Admin
+-- ---------------------------------------------------------
+CREATE TABLE IF NOT EXISTS admin (
+    id            BIGINT       NOT NULL AUTO_INCREMENT,
+    nama          VARCHAR(100) NOT NULL,
+    no_hp         VARCHAR(20)  NOT NULL,
+    username      VARCHAR(50)  NOT NULL,
+    password_hash VARCHAR(64)  NOT NULL,
+    aktif         BIT(1)       NOT NULL DEFAULT b'1',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_admin_username (username)
+) ENGINE = InnoDB;
 
-    private static final String SELECT_JOIN =
-            "SELECT k.id, k.merk, k.model, k.plat_nomor, k.tahun, "
-            + "p.id AS pelanggan_id, p.nama, p.no_hp, p.email, p.alamat "
-            + "FROM kendaraan k JOIN pelanggan p ON p.id = k.pelanggan_id ";
+-- ---------------------------------------------------------
+-- Pelanggan (tanpa akun/login)
+-- ---------------------------------------------------------
+CREATE TABLE IF NOT EXISTS pelanggan (
+    id     BIGINT       NOT NULL AUTO_INCREMENT,
+    nama   VARCHAR(100) NOT NULL,
+    no_hp  VARCHAR(20)  NOT NULL,
+    email  VARCHAR(100) NULL,
+    alamat VARCHAR(255) NULL,
+    PRIMARY KEY (id),
+    KEY idx_pelanggan_no_hp (no_hp)
+) ENGINE = InnoDB;
 
-    public List<Kendaraan> findAll() {
-        String sql = SELECT_JOIN + "ORDER BY k.plat_nomor";
-        List<Kendaraan> hasil = new ArrayList<>();
-        try (Connection connection = Database.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql);
-             ResultSet resultSet = statement.executeQuery()) {
-            while (resultSet.next()) {
-                hasil.add(map(resultSet));
-            }
-            return hasil;
-        } catch (SQLException e) {
-            throw new DataAccessException("Gagal membaca data kendaraan: " + e.getMessage(), e);
-        }
-    }
+-- ---------------------------------------------------------
+-- Kendaraan
+-- ---------------------------------------------------------
+CREATE TABLE IF NOT EXISTS kendaraan (
+    id           BIGINT      NOT NULL AUTO_INCREMENT,
+    pelanggan_id BIGINT      NOT NULL,
+    merk         VARCHAR(50) NOT NULL,
+    model        VARCHAR(50) NOT NULL,
+    plat_nomor   VARCHAR(15) NOT NULL,
+    tahun        INT         NOT NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_kendaraan_plat (plat_nomor),
+    CONSTRAINT fk_kendaraan_pelanggan
+        FOREIGN KEY (pelanggan_id) REFERENCES pelanggan (id)
+) ENGINE = InnoDB;
 
-    public List<Kendaraan> findByPelanggan(Long pelangganId) {
-        String sql = SELECT_JOIN + "WHERE k.pelanggan_id = ? ORDER BY k.plat_nomor";
-        List<Kendaraan> hasil = new ArrayList<>();
-        try (Connection connection = Database.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setLong(1, pelangganId);
-            try (ResultSet resultSet = statement.executeQuery()) {
-                while (resultSet.next()) {
-                    hasil.add(map(resultSet));
-                }
-            }
-            return hasil;
-        } catch (SQLException e) {
-            throw new DataAccessException("Gagal membaca kendaraan pelanggan: "
-                    + e.getMessage(), e);
-        }
-    }
+-- ---------------------------------------------------------
+-- Spare part
+-- ---------------------------------------------------------
+CREATE TABLE IF NOT EXISTS spare_part (
+    id           BIGINT         NOT NULL AUTO_INCREMENT,
+    kode         VARCHAR(20)    NOT NULL,
+    nama         VARCHAR(100)   NOT NULL,
+    merk         VARCHAR(50)    NULL,
+    kategori     VARCHAR(20)    NOT NULL,
+    harga        DECIMAL(12, 2) NOT NULL,
+    stok         INT            NOT NULL,
+    stok_minimal INT            NOT NULL DEFAULT 3,
+    deskripsi    VARCHAR(255)   NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_spare_part_kode (kode)
+) ENGINE = InnoDB;
 
-    public Kendaraan findById(Long id) {
-        String sql = SELECT_JOIN + "WHERE k.id = ?";
-        try (Connection connection = Database.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setLong(1, id);
-            try (ResultSet resultSet = statement.executeQuery()) {
-                return resultSet.next() ? map(resultSet) : null;
-            }
-        } catch (SQLException e) {
-            throw new DataAccessException("Gagal mencari kendaraan: " + e.getMessage(), e);
-        }
-    }
+-- ---------------------------------------------------------
+-- Pesanan
+-- ---------------------------------------------------------
+CREATE TABLE IF NOT EXISTS pesanan (
+    id             BIGINT       NOT NULL AUTO_INCREMENT,
+    kode           VARCHAR(30)  NOT NULL,
+    pelanggan_id   BIGINT       NOT NULL,
+    tanggal_dibuat DATETIME(6)  NOT NULL,
+    status         VARCHAR(20)  NOT NULL,
+    catatan        VARCHAR(255) NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_pesanan_kode (kode),
+    CONSTRAINT fk_pesanan_pelanggan
+        FOREIGN KEY (pelanggan_id) REFERENCES pelanggan (id)
+) ENGINE = InnoDB;
 
-    public void insert(Kendaraan kendaraan) {
-        String sql = "INSERT INTO kendaraan (pelanggan_id, merk, model, plat_nomor, tahun) "
-                + "VALUES (?, ?, ?, ?, ?)";
-        try (Connection connection = Database.getConnection();
-             PreparedStatement statement = connection.prepareStatement(
-                     sql, Statement.RETURN_GENERATED_KEYS)) {
-            statement.setLong(1, kendaraan.getPelanggan().getId());
-            statement.setString(2, kendaraan.getMerk());
-            statement.setString(3, kendaraan.getModel());
-            statement.setString(4, kendaraan.getPlatNomor());
-            statement.setInt(5, kendaraan.getTahun());
-            statement.executeUpdate();
-            try (ResultSet keys = statement.getGeneratedKeys()) {
-                if (keys.next()) {
-                    kendaraan.setId(keys.getLong(1));
-                }
-            }
-        } catch (SQLException e) {
-            throw new DataAccessException("Gagal menyimpan kendaraan: " + e.getMessage(), e);
-        }
-    }
+-- ---------------------------------------------------------
+-- Detail pesanan
+-- ---------------------------------------------------------
+CREATE TABLE IF NOT EXISTS detail_pesanan (
+    id            BIGINT         NOT NULL AUTO_INCREMENT,
+    pesanan_id    BIGINT         NOT NULL,
+    spare_part_id BIGINT         NOT NULL,
+    jumlah        INT            NOT NULL,
+    harga_satuan  DECIMAL(12, 2) NOT NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT fk_detail_pesanan
+        FOREIGN KEY (pesanan_id) REFERENCES pesanan (id) ON DELETE CASCADE,
+    CONSTRAINT fk_detail_spare_part
+        FOREIGN KEY (spare_part_id) REFERENCES spare_part (id)
+) ENGINE = InnoDB;
 
-    public void update(Kendaraan kendaraan) {
-        String sql = "UPDATE kendaraan SET pelanggan_id = ?, merk = ?, model = ?, "
-                + "plat_nomor = ?, tahun = ? WHERE id = ?";
-        try (Connection connection = Database.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setLong(1, kendaraan.getPelanggan().getId());
-            statement.setString(2, kendaraan.getMerk());
-            statement.setString(3, kendaraan.getModel());
-            statement.setString(4, kendaraan.getPlatNomor());
-            statement.setInt(5, kendaraan.getTahun());
-            statement.setLong(6, kendaraan.getId());
-            statement.executeUpdate();
-        } catch (SQLException e) {
-            throw new DataAccessException("Gagal mengubah kendaraan: " + e.getMessage(), e);
-        }
-    }
+-- ---------------------------------------------------------
+-- Pendaftaran servis (waiting list)
+-- ---------------------------------------------------------
+CREATE TABLE IF NOT EXISTS pendaftaran_servis (
+    id               BIGINT       NOT NULL AUTO_INCREMENT,
+    kode_antrean     VARCHAR(30)  NOT NULL,
+    nomor_antrean    INT          NOT NULL,
+    pelanggan_id     BIGINT       NOT NULL,
+    kendaraan_id     BIGINT       NOT NULL,
+    jenis_servis     VARCHAR(30)  NOT NULL,
+    keluhan          VARCHAR(255) NOT NULL,
+    tanggal_diajukan DATETIME(6)  NOT NULL,
+    jadwal_servis    DATETIME(6)  NULL,
+    status           VARCHAR(20)  NOT NULL,
+    catatan_admin    VARCHAR(255) NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_pendaftaran_kode (kode_antrean),
+    CONSTRAINT fk_pendaftaran_pelanggan
+        FOREIGN KEY (pelanggan_id) REFERENCES pelanggan (id),
+    CONSTRAINT fk_pendaftaran_kendaraan
+        FOREIGN KEY (kendaraan_id) REFERENCES kendaraan (id)
+) ENGINE = InnoDB;
 
-    public void delete(Long id) {
-        String sql = "DELETE FROM kendaraan WHERE id = ?";
-        try (Connection connection = Database.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setLong(1, id);
-            statement.executeUpdate();
-        } catch (SQLException e) {
-            throw new DataAccessException(
-                    "Kendaraan tidak bisa dihapus karena masih dipakai di pendaftaran servis.", e);
-        }
-    }
+-- =========================================================
+-- Data awal
+-- Password admin: admin123 (SHA-256)
+-- =========================================================
+INSERT IGNORE INTO admin (nama, no_hp, username, password_hash, aktif)
+VALUES ('Admin Kaboy', '081234567890', 'admin',
+        '240be518fabd2724ddb6f04eeb1da5967448d7e831c08c8fa822809f74c720a9', b'1');
 
-    public int count() {
-        String sql = "SELECT COUNT(*) FROM kendaraan";
-        try (Connection connection = Database.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql);
-             ResultSet resultSet = statement.executeQuery()) {
-            resultSet.next();
-            return resultSet.getInt(1);
-        } catch (SQLException e) {
-            throw new DataAccessException("Gagal menghitung kendaraan: " + e.getMessage(), e);
-        }
-    }
+INSERT IGNORE INTO spare_part (kode, nama, merk, kategori, harga, stok, stok_minimal, deskripsi)
+VALUES ('SP-001', 'Oli Mesin MPX2', 'AHM', 'OLI_CAIRAN', 48000.00, 20, 5,
+        'Oli mesin matic 0.8 liter'),
+       ('SP-002', 'Kampas Rem Depan', 'Aspira', 'MESIN', 35000.00, 10, 3,
+        'Kampas rem depan untuk motor matic'),
+       ('SP-003', 'Busi Iridium', 'NGK', 'KELISTRIKAN', 65000.00, 15, 3,
+        'Busi iridium performa stabil'),
+       ('SP-004', 'Filter Udara', 'Sakura', 'MESIN', 42000.00, 8, 3,
+        'Filter udara standar'),
+       ('SP-005', 'Lampu LED Depan', 'Autovision', 'KELISTRIKAN', 125000.00, 6, 2,
+        'Lampu LED hemat daya');
 
-    private Kendaraan map(ResultSet resultSet) throws SQLException {
-        Pelanggan pelanggan = new Pelanggan(
-                resultSet.getString("nama"),
-                resultSet.getString("no_hp"),
-                resultSet.getString("email"),
-                resultSet.getString("alamat"));
-        pelanggan.setId(resultSet.getLong("pelanggan_id"));
+-- Data contoh pelanggan dan kendaraan agar GUI langsung bisa dicoba.
+INSERT IGNORE INTO pelanggan (id, nama, no_hp, email, alamat)
+VALUES (1, 'Budi Santoso', '081234567001', 'budi@example.com',
+        'Jl. Melati No. 12, Depok'),
+       (2, 'Siti Rahma', '081234567002', 'siti@example.com',
+        'Jl. Kenanga No. 8, Jakarta'),
+       (3, 'Agus Pratama', '081234567003', NULL,
+        'Jl. Mawar No. 21, Bekasi');
 
-        Kendaraan kendaraan = new Kendaraan(
-                pelanggan,
-                resultSet.getString("merk"),
-                resultSet.getString("model"),
-                resultSet.getString("plat_nomor"),
-                resultSet.getInt("tahun"));
-        kendaraan.setId(resultSet.getLong("id"));
-        return kendaraan;
-    }
-}
+INSERT IGNORE INTO kendaraan (id, pelanggan_id, merk, model, plat_nomor, tahun)
+VALUES (1, 1, 'Honda', 'Vario 125', 'B 1234 KGY', 2021),
+       (2, 2, 'Yamaha', 'NMAX', 'B 5678 KGY', 2022),
+       (3, 3, 'Honda', 'Beat', 'B 9012 KGY', 2020);
+
 ```
 
-## src/kaboygarage/dao/PelangganDao.java
+## pom.xml
 
-```java
-package kaboygarage.dao;
+`$lang
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0
+         http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
 
-import kaboygarage.db.DataAccessException;
-import kaboygarage.db.Database;
-import kaboygarage.model.Pelanggan;
+    <groupId>com.kaboy</groupId>
+    <artifactId>kaboy-garage</artifactId>
+    <version>1.0.0</version>
+    <packaging>jar</packaging>
 
-import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.SQLException;
-import java.sql.Statement;
-import java.util.ArrayList;
-import java.util.List;
+    <name>Kaboy Garage</name>
+    <description>Aplikasi desktop Java Swing + Spring Boot + JPA + JasperReports untuk manajemen bengkel Kaboy Garage</description>
 
-/**
- * DAO untuk tabel pelanggan.
- */
-public class PelangganDao {
+    <properties>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <maven.compiler.release>17</maven.compiler.release>
+        <spring-boot.version>3.1.5</spring-boot.version>
+    </properties>
 
-    private static final String KOLOM = "id, nama, no_hp, email, alamat";
+    <dependencies>
+        <!-- Spring Boot Data JPA (Hibernate + Jakarta Persistence) -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-jpa</artifactId>
+            <version>${spring-boot.version}</version>
+        </dependency>
 
-    public List<Pelanggan> findAll() {
-        String sql = "SELECT " + KOLOM + " FROM pelanggan ORDER BY nama";
-        List<Pelanggan> hasil = new ArrayList<>();
-        try (Connection connection = Database.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql);
-             ResultSet resultSet = statement.executeQuery()) {
-            while (resultSet.next()) {
-                hasil.add(map(resultSet));
-            }
-            return hasil;
-        } catch (SQLException e) {
-            throw new DataAccessException("Gagal membaca data pelanggan: " + e.getMessage(), e);
-        }
-    }
+        <!-- Spring Boot Web: halaman laporan berbasis browser -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-web</artifactId>
+            <version>${spring-boot.version}</version>
+        </dependency>
 
-    public Pelanggan findById(Long id) {
-        String sql = "SELECT " + KOLOM + " FROM pelanggan WHERE id = ?";
-        try (Connection connection = Database.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setLong(1, id);
-            try (ResultSet resultSet = statement.executeQuery()) {
-                return resultSet.next() ? map(resultSet) : null;
-            }
-        } catch (SQLException e) {
-            throw new DataAccessException("Gagal mencari pelanggan: " + e.getMessage(), e);
-        }
-    }
+        <!-- MySQL JDBC Driver -->
+        <dependency>
+            <groupId>com.mysql</groupId>
+            <artifactId>mysql-connector-j</artifactId>
+            <version>8.3.0</version>
+        </dependency>
 
-    public void insert(Pelanggan pelanggan) {
-        String sql = "INSERT INTO pelanggan (nama, no_hp, email, alamat) VALUES (?, ?, ?, ?)";
-        try (Connection connection = Database.getConnection();
-             PreparedStatement statement = connection.prepareStatement(
-                     sql, Statement.RETURN_GENERATED_KEYS)) {
-            statement.setString(1, pelanggan.getNama());
-            statement.setString(2, pelanggan.getNoHp());
-            statement.setString(3, pelanggan.getEmail());
-            statement.setString(4, pelanggan.getAlamat());
-            statement.executeUpdate();
-            try (ResultSet keys = statement.getGeneratedKeys()) {
-                if (keys.next()) {
-                    pelanggan.setId(keys.getLong(1));
-                }
-            }
-        } catch (SQLException e) {
-            throw new DataAccessException("Gagal menyimpan pelanggan: " + e.getMessage(), e);
-        }
-    }
+        <!-- JasperReports: engine + viewer + export PDF -->
+        <dependency>
+            <groupId>net.sf.jasperreports</groupId>
+            <artifactId>jasperreports</artifactId>
+            <version>6.21.5</version>
+        </dependency>
 
-    public void update(Pelanggan pelanggan) {
-        String sql = "UPDATE pelanggan SET nama = ?, no_hp = ?, email = ?, alamat = ? "
-                + "WHERE id = ?";
-        try (Connection connection = Database.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setString(1, pelanggan.getNama());
-            statement.setString(2, pelanggan.getNoHp());
-            statement.setString(3, pelanggan.getEmail());
-            statement.setString(4, pelanggan.getAlamat());
-            statement.setLong(5, pelanggan.getId());
-            statement.executeUpdate();
-        } catch (SQLException e) {
-            throw new DataAccessException("Gagal mengubah pelanggan: " + e.getMessage(), e);
-        }
-    }
+        <!-- Font JasperReports agar tampilan/PDF konsisten -->
+        <dependency>
+            <groupId>net.sf.jasperreports</groupId>
+            <artifactId>jasperreports-fonts</artifactId>
+            <version>6.21.5</version>
+        </dependency>
 
-    public void delete(Long id) {
-        String sql = "DELETE FROM pelanggan WHERE id = ?";
-        try (Connection connection = Database.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setLong(1, id);
-            statement.executeUpdate();
-        } catch (SQLException e) {
-            throw new DataAccessException(
-                    "Pelanggan tidak bisa dihapus karena masih memiliki kendaraan, "
-                    + "pesanan, atau pendaftaran servis.", e);
-        }
-    }
+        <!-- Test: JUnit 5, AssertJ, Mockito, Spring Test -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <version>${spring-boot.version}</version>
+            <scope>test</scope>
+        </dependency>
 
-    public int count() {
-        String sql = "SELECT COUNT(*) FROM pelanggan";
-        try (Connection connection = Database.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql);
-             ResultSet resultSet = statement.executeQuery()) {
-            resultSet.next();
-            return resultSet.getInt(1);
-        } catch (SQLException e) {
-            throw new DataAccessException("Gagal menghitung pelanggan: " + e.getMessage(), e);
-        }
-    }
+        <!-- Database in-memory untuk integration test tanpa MySQL -->
+        <dependency>
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
+            <version>2.2.224</version>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
 
-    private Pelanggan map(ResultSet resultSet) throws SQLException {
-        Pelanggan pelanggan = new Pelanggan(
-                resultSet.getString("nama"),
-                resultSet.getString("no_hp"),
-                resultSet.getString("email"),
-                resultSet.getString("alamat"));
-        pelanggan.setId(resultSet.getLong("id"));
-        return pelanggan;
-    }
-}
+    <build>
+        <resources>
+            <resource>
+                <directory>src/main/resources</directory>
+            </resource>
+            <!-- Sertakan desain laporan ke dalam JAR agar bisa dibaca dari classpath -->
+            <resource>
+                <directory>Reports</directory>
+                <targetPath>reports</targetPath>
+                <filtering>false</filtering>
+                <includes>
+                    <include>**/*.jrxml</include>
+                </includes>
+            </resource>
+        </resources>
+
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <version>3.11.0</version>
+                <configuration>
+                    <release>17</release>
+                    <encoding>UTF-8</encoding>
+                    <parameters>true</parameters>
+                </configuration>
+            </plugin>
+
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-resources-plugin</artifactId>
+                <version>3.3.1</version>
+                <configuration>
+                    <encoding>UTF-8</encoding>
+                </configuration>
+            </plugin>
+
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <version>3.2.2</version>
+            </plugin>
+
+            <!-- Spring Boot executable JAR -->
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+                <version>${spring-boot.version}</version>
+                <configuration>
+                    <mainClass>kaboygarage.KaboyGarageApplication</mainClass>
+                </configuration>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>repackage</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+
+            <!-- Untuk menjalankan SmokeTest manual: mvn exec:java -Dexec.mainClass=... -->
+            <plugin>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>exec-maven-plugin</artifactId>
+                <version>3.1.0</version>
+            </plugin>
+        </plugins>
+    </build>
+</project>
+
 ```
 
-## src/kaboygarage/dao/PendaftaranServisDao.java
+## setup_database.bat
 
-```java
-package kaboygarage.dao;
+`$lang
+@echo off
+setlocal
+cd /d "%~dp0"
 
-import kaboygarage.db.DataAccessException;
-import kaboygarage.db.Database;
-import kaboygarage.model.JenisServis;
-import kaboygarage.model.Kendaraan;
-import kaboygarage.model.Pelanggan;
-import kaboygarage.model.PendaftaranServis;
-import kaboygarage.model.StatusServis;
+set "MYSQL=C:\xampp\mysql\bin\mysql.exe"
+if not exist "%MYSQL%" (
+    where mysql >nul 2>nul
+    if errorlevel 1 (
+        echo [GAGAL] mysql.exe tidak ditemukan.
+        echo Pastikan XAMPP terpasang di C:\xampp atau MySQL ada di PATH.
+        pause
+        exit /b 1
+    )
+    set "MYSQL=mysql"
+)
 
-import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.SQLException;
-import java.sql.Statement;
-import java.sql.Timestamp;
-import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.List;
+echo ============================================================
+echo  Membuat database kaboy_garage dan mengisi data awal...
+echo ============================================================
+"%MYSQL%" -u root < "database\kaboy_garage.sql"
+if errorlevel 1 (
+    echo.
+    echo [GAGAL] Import database gagal.
+    echo Pastikan MySQL XAMPP sudah berjalan dan password root kosong.
+    pause
+    exit /b 1
+)
 
-/**
- * DAO untuk tabel pendaftaran_servis (waiting list).
- */
-public class PendaftaranServisDao {
+echo.
+echo [OK] Database kaboy_garage siap dipakai.
+echo      Login GUI: admin / admin123
+echo ============================================================
+pause
+endlocal
 
-    private static final String SELECT_JOIN =
-            "SELECT s.id, s.kode_antrean, s.nomor_antrean, s.jenis_servis, s.keluhan, "
-            + "s.tanggal_diajukan, s.jadwal_servis, s.status, s.catatan_admin, "
-            + "p.id AS pl_id, p.nama AS pl_nama, p.no_hp AS pl_no_hp, "
-            + "p.email AS pl_email, p.alamat AS pl_alamat, "
-            + "k.id AS k_id, k.merk, k.model, k.plat_nomor, k.tahun "
-            + "FROM pendaftaran_servis s "
-            + "JOIN pelanggan p ON p.id = s.pelanggan_id "
-            + "JOIN kendaraan k ON k.id = s.kendaraan_id ";
-
-    public List<PendaftaranServis> findAll() {
-        String sql = SELECT_JOIN + "ORDER BY s.tanggal_diajukan DESC, s.id DESC";
-        List<PendaftaranServis> hasil = new ArrayList<>();
-        try (Connection connection = Database.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql);
-             ResultSet resultSet = statement.executeQuery()) {
-            while (resultSet.next()) {
-                hasil.add(map(resultSet));
-            }
-            return hasil;
-        } catch (SQLException e) {
-            throw new DataAccessException("Gagal membaca waiting list: " + e.getMessage(), e);
-        }
-    }
-
-    public PendaftaranServis findById(Long id) {
-        String sql = SELECT_JOIN + "WHERE s.id = ?";
-        try (Connection connection = Database.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setLong(1, id);
-            try (ResultSet resultSet = statement.executeQuery()) {
-                return resultSet.next() ? map(resultSet) : null;
-            }
-        } catch (SQLException e) {
-            throw new DataAccessException("Gagal mencari pendaftaran servis: "
-                    + e.getMessage(), e);
-        }
-    }
-
-    public void insert(PendaftaranServis pendaftaran) {
-        String sql = "INSERT INTO pendaftaran_servis (kode_antrean, nomor_antrean, "
-                + "pelanggan_id, kendaraan_id, jenis_servis, keluhan, tanggal_diajukan, "
-                + "jadwal_servis, status, catatan_admin) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
-        try (Connection connection = Database.getConnection();
-             PreparedStatement statement = connection.prepareStatement(
-                     sql, Statement.RETURN_GENERATED_KEYS)) {
-            statement.setString(1, pendaftaran.getKodeAntrean());
-            statement.setInt(2, pendaftaran.getNomorAntrean());
-            statement.setLong(3, pendaftaran.getPelanggan().getId());
-            statement.setLong(4, pendaftaran.getKendaraan().getId());
-            statement.setString(5, pendaftaran.getJenisServis().name());
-            statement.setString(6, pendaftaran.getKeluhan());
-            statement.setTimestamp(7, Timestamp.valueOf(pendaftaran.getTanggalDiajukan()));
-            statement.setTimestamp(8, pendaftaran.getJadwalServis() == null
-                    ? null : Timestamp.valueOf(pendaftaran.getJadwalServis()));
-            statement.setString(9, pendaftaran.getStatus().name());
-            statement.setString(10, pendaftaran.getCatatanAdmin());
-            statement.executeUpdate();
-            try (ResultSet keys = statement.getGeneratedKeys()) {
-                if (keys.next()) {
-                    pendaftaran.setId(keys.getLong(1));
-                }
-            }
-        } catch (SQLException e) {
-            throw new DataAccessException("Gagal menyimpan pendaftaran servis: "
-                    + e.getMessage(), e);
-        }
-    }
-
-    public void updateJadwal(Long id, LocalDateTime jadwal, StatusServis status,
-                             String catatanAdmin) {
-        String sql = "UPDATE pendaftaran_servis SET jadwal_servis = ?, status = ?, "
-                + "catatan_admin = ? WHERE id = ?";
-        try (Connection connection = Database.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setTimestamp(1, jadwal == null ? null : Timestamp.valueOf(jadwal));
-            statement.setString(2, status.name());
-            statement.setString(3, catatanAdmin);
-            statement.setLong(4, id);
-            statement.executeUpdate();
-        } catch (SQLException e) {
-            throw new DataAccessException("Gagal menyimpan jadwal servis: "
-                    + e.getMessage(), e);
-        }
-    }
-
-    public void updateStatus(Long id, StatusServis status) {
-        String sql = "UPDATE pendaftaran_servis SET status = ? WHERE id = ?";
-        try (Connection connection = Database.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setString(1, status.name());
-            statement.setLong(2, id);
-            statement.executeUpdate();
-        } catch (SQLException e) {
-            throw new DataAccessException("Gagal mengubah status servis: "
-                    + e.getMessage(), e);
-        }
-    }
-
-    public int countAktif() {
-        String sql = "SELECT COUNT(*) FROM pendaftaran_servis "
-                + "WHERE status NOT IN ('SELESAI', 'DIBATALKAN')";
-        try (Connection connection = Database.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql);
-             ResultSet resultSet = statement.executeQuery()) {
-            resultSet.next();
-            return resultSet.getInt(1);
-        } catch (SQLException e) {
-            throw new DataAccessException("Gagal menghitung antrean servis: "
-                    + e.getMessage(), e);
-        }
-    }
-
-    /**
-     * Nomor antrean dimulai dari 1 setiap hari.
-     */
-    public int nextNomorAntrean() {
-        String sql = "SELECT COALESCE(MAX(nomor_antrean), 0) + 1 FROM pendaftaran_servis "
-                + "WHERE DATE(tanggal_diajukan) = CURDATE()";
-        try (Connection connection = Database.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql);
-             ResultSet resultSet = statement.executeQuery()) {
-            resultSet.next();
-            return resultSet.getInt(1);
-        } catch (SQLException e) {
-            throw new DataAccessException("Gagal membuat nomor antrean: "
-                    + e.getMessage(), e);
-        }
-    }
-
-    private PendaftaranServis map(ResultSet resultSet) throws SQLException {
-        Pelanggan pelanggan = new Pelanggan(
-                resultSet.getString("pl_nama"),
-                resultSet.getString("pl_no_hp"),
-                resultSet.getString("pl_email"),
-                resultSet.getString("pl_alamat"));
-        pelanggan.setId(resultSet.getLong("pl_id"));
-
-        Kendaraan kendaraan = new Kendaraan(
-                pelanggan,
-                resultSet.getString("merk"),
-                resultSet.getString("model"),
-                resultSet.getString("plat_nomor"),
-                resultSet.getInt("tahun"));
-        kendaraan.setId(resultSet.getLong("k_id"));
-
-        PendaftaranServis pendaftaran = new PendaftaranServis(
-                resultSet.getString("kode_antrean"),
-                resultSet.getInt("nomor_antrean"),
-                pelanggan,
-                kendaraan,
-                JenisServis.valueOf(resultSet.getString("jenis_servis")),
-                resultSet.getString("keluhan"));
-        pendaftaran.setId(resultSet.getLong("id"));
-        pendaftaran.setTanggalDiajukan(
-                resultSet.getTimestamp("tanggal_diajukan").toLocalDateTime());
-        Timestamp jadwal = resultSet.getTimestamp("jadwal_servis");
-        pendaftaran.setJadwalServis(jadwal == null ? null : jadwal.toLocalDateTime());
-        pendaftaran.setStatus(StatusServis.valueOf(resultSet.getString("status")));
-        pendaftaran.setCatatanAdmin(resultSet.getString("catatan_admin"));
-        return pendaftaran;
-    }
-}
 ```
 
-## src/kaboygarage/dao/PesananDao.java
+## src/main/java/kaboygarage/ApplicationContextHolder.java
 
-```java
-package kaboygarage.dao;
+`$lang
+package kaboygarage;
 
-import kaboygarage.db.DataAccessException;
-import kaboygarage.db.Database;
-import kaboygarage.model.DetailPesanan;
-import kaboygarage.model.KategoriSparePart;
-import kaboygarage.model.Pelanggan;
-import kaboygarage.model.Pesanan;
-import kaboygarage.model.SparePart;
-import kaboygarage.model.StatusPesanan;
-
-import java.math.BigDecimal;
-import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.SQLException;
-import java.sql.Statement;
-import java.sql.Timestamp;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
+import org.springframework.context.ApplicationContext;
 
 /**
- * DAO untuk tabel pesanan dan detail_pesanan.
+ * Static accessor untuk Spring ApplicationContext.
+ * Memungkinkan GUI classes akses ke beans tanpa passing context everywhere.
  */
-public class PesananDao {
-
-    private static final String SELECT_JOIN =
-            "SELECT p.id AS p_id, p.kode, p.tanggal_dibuat, p.status, p.catatan, "
-            + "pl.id AS pl_id, pl.nama AS pl_nama, pl.no_hp AS pl_no_hp, "
-            + "pl.email AS pl_email, pl.alamat AS pl_alamat, "
-            + "d.id AS d_id, d.jumlah, d.harga_satuan, "
-            + "sp.id AS sp_id, sp.kode AS sp_kode, sp.nama AS sp_nama, sp.merk AS sp_merk, "
-            + "sp.kategori AS sp_kategori, sp.harga AS sp_harga, sp.stok AS sp_stok, "
-            + "sp.stok_minimal AS sp_stok_minimal, sp.deskripsi AS sp_deskripsi "
-            + "FROM pesanan p "
-            + "JOIN pelanggan pl ON pl.id = p.pelanggan_id "
-            + "LEFT JOIN detail_pesanan d ON d.pesanan_id = p.id "
-            + "LEFT JOIN spare_part sp ON sp.id = d.spare_part_id ";
-
-    public List<Pesanan> findAll() {
-        return query(SELECT_JOIN + "ORDER BY p.tanggal_dibuat DESC, p.id DESC, d.id", null);
+public final class ApplicationContextHolder {
+    
+    private static ApplicationContext applicationContext;
+    
+    private ApplicationContextHolder() {
     }
-
-    public Pesanan findById(Long id) {
-        List<Pesanan> hasil = query(SELECT_JOIN + "WHERE p.id = ?", id);
-        return hasil.isEmpty() ? null : hasil.get(0);
+    
+    public static void setApplicationContext(ApplicationContext context) {
+        applicationContext = context;
     }
-
-    /**
-     * Menyimpan pesanan beserta detailnya. Harus dipanggil di dalam transaksi
-     * agar stok dan pesanan tetap konsisten.
-     */
-    public void insert(Connection connection, Pesanan pesanan) throws SQLException {
-        String sql = "INSERT INTO pesanan (kode, pelanggan_id, tanggal_dibuat, status, catatan) "
-                + "VALUES (?, ?, ?, ?, ?)";
-        try (PreparedStatement statement = connection.prepareStatement(
-                sql, Statement.RETURN_GENERATED_KEYS)) {
-            statement.setString(1, pesanan.getKode());
-            statement.setLong(2, pesanan.getPelanggan().getId());
-            statement.setTimestamp(3, Timestamp.valueOf(pesanan.getTanggalDibuat()));
-            statement.setString(4, pesanan.getStatus().name());
-            statement.setString(5, pesanan.getCatatan());
-            statement.executeUpdate();
-            try (ResultSet keys = statement.getGeneratedKeys()) {
-                if (keys.next()) {
-                    pesanan.setId(keys.getLong(1));
-                }
-            }
+    
+    public static ApplicationContext getApplicationContext() {
+        if (applicationContext == null) {
+            throw new IllegalStateException("ApplicationContext belum diset");
         }
-
-        String detailSql = "INSERT INTO detail_pesanan "
-                + "(pesanan_id, spare_part_id, jumlah, harga_satuan) VALUES (?, ?, ?, ?)";
-        for (DetailPesanan detail : pesanan.getDetail()) {
-            try (PreparedStatement statement = connection.prepareStatement(
-                    detailSql, Statement.RETURN_GENERATED_KEYS)) {
-                statement.setLong(1, pesanan.getId());
-                statement.setLong(2, detail.getSparePart().getId());
-                statement.setInt(3, detail.getJumlah());
-                statement.setBigDecimal(4, detail.getHargaSatuan());
-                statement.executeUpdate();
-                try (ResultSet keys = statement.getGeneratedKeys()) {
-                    if (keys.next()) {
-                        detail.setId(keys.getLong(1));
-                    }
-                }
-            }
-        }
+        return applicationContext;
     }
-
-    public void updateStatus(Long id, StatusPesanan status) {
-        try (Connection connection = Database.getConnection()) {
-            updateStatus(connection, id, status);
-        } catch (SQLException e) {
-            throw new DataAccessException("Gagal mengubah status pesanan: "
-                    + e.getMessage(), e);
-        }
-    }
-
-    public void updateStatus(Connection connection, Long id, StatusPesanan status)
-            throws SQLException {
-        String sql = "UPDATE pesanan SET status = ? WHERE id = ?";
-        try (PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setString(1, status.name());
-            statement.setLong(2, id);
-            statement.executeUpdate();
-        }
-    }
-
-    public int countAktif() {
-        String sql = "SELECT COUNT(*) FROM pesanan "
-                + "WHERE status NOT IN ('SELESAI', 'DIBATALKAN')";
-        try (Connection connection = Database.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql);
-             ResultSet resultSet = statement.executeQuery()) {
-            resultSet.next();
-            return resultSet.getInt(1);
-        } catch (SQLException e) {
-            throw new DataAccessException("Gagal menghitung pesanan aktif: "
-                    + e.getMessage(), e);
-        }
-    }
-
-    private List<Pesanan> query(String sql, Long id) {
-        Map<Long, Pesanan> map = new LinkedHashMap<>();
-        try (Connection connection = Database.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            if (id != null) {
-                statement.setLong(1, id);
-            }
-            try (ResultSet resultSet = statement.executeQuery()) {
-                while (resultSet.next()) {
-                    long pesananId = resultSet.getLong("p_id");
-                    Pesanan pesanan = map.get(pesananId);
-                    if (pesanan == null) {
-                        Pelanggan pelanggan = new Pelanggan(
-                                resultSet.getString("pl_nama"),
-                                resultSet.getString("pl_no_hp"),
-                                resultSet.getString("pl_email"),
-                                resultSet.getString("pl_alamat"));
-                        pelanggan.setId(resultSet.getLong("pl_id"));
-
-                        pesanan = new Pesanan(
-                                resultSet.getString("kode"),
-                                pelanggan,
-                                resultSet.getTimestamp("tanggal_dibuat").toLocalDateTime());
-                        pesanan.setId(pesananId);
-                        pesanan.setStatus(StatusPesanan.valueOf(resultSet.getString("status")));
-                        pesanan.setCatatan(resultSet.getString("catatan"));
-                        map.put(pesananId, pesanan);
-                    }
-
-                    long detailId = resultSet.getLong("d_id");
-                    if (!resultSet.wasNull()) {
-                        SparePart sparePart = new SparePart(
-                                resultSet.getString("sp_kode"),
-                                resultSet.getString("sp_nama"),
-                                resultSet.getString("sp_merk"),
-                                KategoriSparePart.valueOf(resultSet.getString("sp_kategori")),
-                                resultSet.getBigDecimal("sp_harga"),
-                                resultSet.getInt("sp_stok"));
-                        sparePart.setId(resultSet.getLong("sp_id"));
-                        sparePart.setStokMinimal(resultSet.getInt("sp_stok_minimal"));
-                        sparePart.setDeskripsi(resultSet.getString("sp_deskripsi"));
-
-                        BigDecimal hargaSatuan = resultSet.getBigDecimal("harga_satuan");
-                        pesanan.tambahDetail(sparePart, resultSet.getInt("jumlah"), hargaSatuan);
-                    }
-                }
-            }
-            return new ArrayList<>(map.values());
-        } catch (SQLException e) {
-            throw new DataAccessException("Gagal membaca pesanan: " + e.getMessage(), e);
-        }
+    
+    public static <T> T getBean(Class<T> beanClass) {
+        return getApplicationContext().getBean(beanClass);
     }
 }
+
 ```
 
-## src/kaboygarage/dao/SparePartDao.java
+## src/main/java/kaboygarage/dto/ItemPesanan.java
 
-```java
-package kaboygarage.dao;
-
-import kaboygarage.db.DataAccessException;
-import kaboygarage.db.Database;
-import kaboygarage.model.KategoriSparePart;
-import kaboygarage.model.SparePart;
-
-import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.SQLException;
-import java.sql.Statement;
-import java.util.ArrayList;
-import java.util.List;
-
-/**
- * DAO untuk tabel spare_part.
- */
-public class SparePartDao {
-
-    private static final String KOLOM =
-            "id, kode, nama, merk, kategori, harga, stok, stok_minimal, deskripsi";
-
-    public List<SparePart> findAll() {
-        String sql = "SELECT " + KOLOM + " FROM spare_part ORDER BY kode";
-        List<SparePart> hasil = new ArrayList<>();
-        try (Connection connection = Database.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql);
-             ResultSet resultSet = statement.executeQuery()) {
-            while (resultSet.next()) {
-                hasil.add(map(resultSet));
-            }
-            return hasil;
-        } catch (SQLException e) {
-            throw new DataAccessException("Gagal membaca spare part: " + e.getMessage(), e);
-        }
-    }
-
-    public List<SparePart> findByKeyword(String keyword) {
-        String sql = "SELECT " + KOLOM + " FROM spare_part "
-                + "WHERE LOWER(kode) LIKE ? OR LOWER(nama) LIKE ? OR LOWER(merk) LIKE ? "
-                + "ORDER BY kode";
-        String pola = "%" + (keyword == null ? "" : keyword.toLowerCase()) + "%";
-        List<SparePart> hasil = new ArrayList<>();
-        try (Connection connection = Database.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setString(1, pola);
-            statement.setString(2, pola);
-            statement.setString(3, pola);
-            try (ResultSet resultSet = statement.executeQuery()) {
-                while (resultSet.next()) {
-                    hasil.add(map(resultSet));
-                }
-            }
-            return hasil;
-        } catch (SQLException e) {
-            throw new DataAccessException("Gagal mencari spare part: " + e.getMessage(), e);
-        }
-    }
-
-    public SparePart findById(Long id) {
-        String sql = "SELECT " + KOLOM + " FROM spare_part WHERE id = ?";
-        try (Connection connection = Database.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setLong(1, id);
-            try (ResultSet resultSet = statement.executeQuery()) {
-                return resultSet.next() ? map(resultSet) : null;
-            }
-        } catch (SQLException e) {
-            throw new DataAccessException("Gagal mencari spare part: " + e.getMessage(), e);
-        }
-    }
-
-    public void insert(SparePart sparePart) {
-        String sql = "INSERT INTO spare_part (kode, nama, merk, kategori, harga, stok, "
-                + "stok_minimal, deskripsi) VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
-        try (Connection connection = Database.getConnection();
-             PreparedStatement statement = connection.prepareStatement(
-                     sql, Statement.RETURN_GENERATED_KEYS)) {
-            isiStatement(statement, sparePart);
-            statement.executeUpdate();
-            try (ResultSet keys = statement.getGeneratedKeys()) {
-                if (keys.next()) {
-                    sparePart.setId(keys.getLong(1));
-                }
-            }
-        } catch (SQLException e) {
-            throw new DataAccessException("Gagal menyimpan spare part: " + e.getMessage(), e);
-        }
-    }
-
-    public void update(SparePart sparePart) {
-        String sql = "UPDATE spare_part SET kode = ?, nama = ?, merk = ?, kategori = ?, "
-                + "harga = ?, stok = ?, stok_minimal = ?, deskripsi = ? WHERE id = ?";
-        try (Connection connection = Database.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            isiStatement(statement, sparePart);
-            statement.setLong(9, sparePart.getId());
-            statement.executeUpdate();
-        } catch (SQLException e) {
-            throw new DataAccessException("Gagal mengubah spare part: " + e.getMessage(), e);
-        }
-    }
-
-    public void delete(Long id) {
-        String sql = "DELETE FROM spare_part WHERE id = ?";
-        try (Connection connection = Database.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setLong(1, id);
-            statement.executeUpdate();
-        } catch (SQLException e) {
-            throw new DataAccessException(
-                    "Spare part tidak bisa dihapus karena sudah dipakai pada pesanan.", e);
-        }
-    }
-
-    public int count() {
-        String sql = "SELECT COUNT(*) FROM spare_part";
-        try (Connection connection = Database.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql);
-             ResultSet resultSet = statement.executeQuery()) {
-            resultSet.next();
-            return resultSet.getInt(1);
-        } catch (SQLException e) {
-            throw new DataAccessException("Gagal menghitung spare part: " + e.getMessage(), e);
-        }
-    }
-
-    public int countMenipis() {
-        String sql = "SELECT COUNT(*) FROM spare_part WHERE stok <= stok_minimal";
-        try (Connection connection = Database.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql);
-             ResultSet resultSet = statement.executeQuery()) {
-            resultSet.next();
-            return resultSet.getInt(1);
-        } catch (SQLException e) {
-            throw new DataAccessException("Gagal menghitung stok menipis: " + e.getMessage(), e);
-        }
-    }
-
-    public List<SparePart> findMenipis() {
-        String sql = "SELECT " + KOLOM + " FROM spare_part "
-                + "WHERE stok <= stok_minimal ORDER BY stok, kode";
-        List<SparePart> hasil = new ArrayList<>();
-        try (Connection connection = Database.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql);
-             ResultSet resultSet = statement.executeQuery()) {
-            while (resultSet.next()) {
-                hasil.add(map(resultSet));
-            }
-            return hasil;
-        } catch (SQLException e) {
-            throw new DataAccessException("Gagal membaca stok menipis: " + e.getMessage(), e);
-        }
-    }
-
-    /**
-     * Menghasilkan kode berikutnya, misalnya SP-006.
-     */
-    public String nextKode() {
-        String sql = "SELECT COALESCE(MAX(CAST(SUBSTRING(kode, 4) AS UNSIGNED)), 0) + 1 "
-                + "FROM spare_part WHERE kode LIKE 'SP-%'";
-        try (Connection connection = Database.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql);
-             ResultSet resultSet = statement.executeQuery()) {
-            resultSet.next();
-            return String.format("SP-%03d", resultSet.getInt(1));
-        } catch (SQLException e) {
-            throw new DataAccessException("Gagal membuat kode spare part: " + e.getMessage(), e);
-        }
-    }
-
-    /**
-     * Mengurangi stok secara atomik. Mengembalikan false bila stok tidak cukup.
-     */
-    public boolean kurangiStok(Connection connection, Long sparePartId, int jumlah)
-            throws SQLException {
-        String sql = "UPDATE spare_part SET stok = stok - ? WHERE id = ? AND stok >= ?";
-        try (PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setInt(1, jumlah);
-            statement.setLong(2, sparePartId);
-            statement.setInt(3, jumlah);
-            return statement.executeUpdate() > 0;
-        }
-    }
-
-    public void tambahStok(Connection connection, Long sparePartId, int jumlah)
-            throws SQLException {
-        String sql = "UPDATE spare_part SET stok = stok + ? WHERE id = ?";
-        try (PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setInt(1, jumlah);
-            statement.setLong(2, sparePartId);
-            statement.executeUpdate();
-        }
-    }
-
-    private void isiStatement(PreparedStatement statement, SparePart sparePart)
-            throws SQLException {
-        statement.setString(1, sparePart.getKode());
-        statement.setString(2, sparePart.getNama());
-        statement.setString(3, sparePart.getMerk());
-        statement.setString(4, sparePart.getKategori().name());
-        statement.setBigDecimal(5, sparePart.getHarga());
-        statement.setInt(6, sparePart.getStok());
-        statement.setInt(7, sparePart.getStokMinimal());
-        statement.setString(8, sparePart.getDeskripsi());
-    }
-
-    private SparePart map(ResultSet resultSet) throws SQLException {
-        SparePart sparePart = new SparePart(
-                resultSet.getString("kode"),
-                resultSet.getString("nama"),
-                resultSet.getString("merk"),
-                KategoriSparePart.valueOf(resultSet.getString("kategori")),
-                resultSet.getBigDecimal("harga"),
-                resultSet.getInt("stok"));
-        sparePart.setId(resultSet.getLong("id"));
-        sparePart.setStokMinimal(resultSet.getInt("stok_minimal"));
-        sparePart.setDeskripsi(resultSet.getString("deskripsi"));
-        return sparePart;
-    }
-}
-```
-
-## src/kaboygarage/db/DataAccessException.java
-
-```java
-package kaboygarage.db;
-
-/**
- * Exception untuk kesalahan akses database (koneksi, query, constraint).
- */
-public class DataAccessException extends RuntimeException {
-
-    public DataAccessException(String message) {
-        super(message);
-    }
-
-    public DataAccessException(String message, Throwable cause) {
-        super(message, cause);
-    }
-}
-```
-
-## src/kaboygarage/db/Database.java
-
-```java
-package kaboygarage.db;
-
-import java.io.File;
-import java.io.FileInputStream;
-import java.io.IOException;
-import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.io.Reader;
-import java.nio.charset.StandardCharsets;
-import java.sql.Connection;
-import java.sql.DriverManager;
-import java.sql.SQLException;
-import java.util.Properties;
-
-/**
- * Pengelola koneksi JDBC ke MySQL/MariaDB XAMPP.
- *
- * <p>Konfigurasi dibaca dari file db.properties di folder project. Jika file
- * tidak ditemukan, dipakai nilai default XAMPP (root tanpa password).</p>
- */
-public final class Database {
-
-    private static final String DEFAULT_URL =
-            "jdbc:mysql://localhost:3306/kaboy_garage"
-            + "?useSSL=false&allowPublicKeyRetrieval=true"
-            + "&serverTimezone=Asia/Jakarta&characterEncoding=UTF-8";
-    private static final String DEFAULT_USER = "root";
-    private static final String DEFAULT_PASSWORD = "";
-
-    private static final String URL;
-    private static final String USER;
-    private static final String PASSWORD;
-
-    static {
-        Properties properties = new Properties();
-        properties.setProperty("db.url", DEFAULT_URL);
-        properties.setProperty("db.user", DEFAULT_USER);
-        properties.setProperty("db.password", DEFAULT_PASSWORD);
-
-        File file = new File("db.properties");
-        if (file.isFile()) {
-            try (Reader reader = new InputStreamReader(
-                    new FileInputStream(file), StandardCharsets.UTF_8)) {
-                properties.load(reader);
-            } catch (IOException e) {
-                System.err.println("Gagal membaca db.properties: " + e.getMessage());
-            }
-        } else {
-            try (InputStream input = Database.class.getResourceAsStream("/db.properties")) {
-                if (input != null) {
-                    try (Reader reader = new InputStreamReader(input, StandardCharsets.UTF_8)) {
-                        properties.load(reader);
-                    }
-                }
-            } catch (IOException e) {
-                System.err.println("Gagal membaca db.properties dari classpath: "
-                        + e.getMessage());
-            }
-        }
-
-        URL = System.getProperty("kaboy.db.url", properties.getProperty("db.url"));
-        USER = System.getProperty("kaboy.db.user", properties.getProperty("db.user"));
-        PASSWORD = System.getProperty("kaboy.db.password",
-                properties.getProperty("db.password"));
-
-        try {
-            Class.forName("com.mysql.cj.jdbc.Driver");
-        } catch (ClassNotFoundException e) {
-            throw new ExceptionInInitializerError(
-                    "Driver MySQL belum ada. Pastikan lib/mysql-connector-j-8.3.0.jar "
-                    + "masuk ke classpath project.");
-        }
-    }
-
-    private Database() {
-    }
-
-    public static Connection getConnection() throws SQLException {
-        return DriverManager.getConnection(URL, USER, PASSWORD);
-    }
-
-    /**
-     * Menguji koneksi dan mengembalikan versi server database.
-     */
-    public static String testConnection() throws SQLException {
-        try (Connection connection = getConnection()) {
-            return connection.getMetaData().getDatabaseProductName() + " "
-                    + connection.getMetaData().getDatabaseProductVersion();
-        }
-    }
-
-    public static String getUrl() {
-        return URL;
-    }
-
-    public static String getUser() {
-        return USER;
-    }
-
-    /**
-     * Menjalankan beberapa operasi DAO dalam satu transaksi.
-     */
-    public static <T> T inTransaction(TransactionWork<T> work) {
-        try (Connection connection = getConnection()) {
-            boolean autoCommit = connection.getAutoCommit();
-            connection.setAutoCommit(false);
-            try {
-                T result = work.run(connection);
-                connection.commit();
-                return result;
-            } catch (SQLException | RuntimeException e) {
-                try {
-                    connection.rollback();
-                } catch (SQLException rollbackError) {
-                    e.addSuppressed(rollbackError);
-                }
-                throw e;
-            } finally {
-                try {
-                    connection.setAutoCommit(autoCommit);
-                } catch (SQLException ignored) {
-                    // koneksi akan ditutup oleh try-with-resources
-                }
-            }
-        } catch (SQLException e) {
-            throw new DataAccessException("Transaksi database gagal: " + e.getMessage(), e);
-        }
-    }
-
-    @FunctionalInterface
-    public interface TransactionWork<T> {
-        T run(Connection connection) throws SQLException;
-    }
-}
-```
-
-## src/kaboygarage/dto/ItemPesanan.java
-
-```java
+`$lang
 package kaboygarage.dto;
 
 import kaboygarage.model.SparePart;
@@ -1169,11 +492,12 @@ public class ItemPesanan {
         return sparePart.getHarga().multiply(BigDecimal.valueOf(jumlah));
     }
 }
+
 ```
 
-## src/kaboygarage/dto/Statistik.java
+## src/main/java/kaboygarage/dto/Statistik.java
 
-```java
+`$lang
 package kaboygarage.dto;
 
 /**
@@ -1216,11 +540,12 @@ public class Statistik {
         return stokMenipis;
     }
 }
+
 ```
 
-## src/kaboygarage/exception/AplikasiException.java
+## src/main/java/kaboygarage/exception/AplikasiException.java
 
-```java
+`$lang
 package kaboygarage.exception;
 
 /**
@@ -1237,11 +562,12 @@ public class AplikasiException extends RuntimeException {
         super(message, cause);
     }
 }
+
 ```
 
-## src/kaboygarage/exception/StokTidakCukupException.java
+## src/main/java/kaboygarage/exception/StokTidakCukupException.java
 
-```java
+`$lang
 package kaboygarage.exception;
 
 /**
@@ -1273,14 +599,16 @@ public class StokTidakCukupException extends AplikasiException {
         return jumlahDiminta;
     }
 }
+
 ```
 
-## src/kaboygarage/gui/DashboardPanel.java
+## src/main/java/kaboygarage/gui/DashboardPanel.java
 
-```java
+`$lang
 package kaboygarage.gui;
 
 import kaboygarage.dto.Statistik;
+import kaboygarage.model.PendaftaranServis;
 import kaboygarage.model.Pesanan;
 import kaboygarage.model.SparePart;
 import kaboygarage.service.DashboardService;
@@ -1313,6 +641,8 @@ public class DashboardPanel extends JPanel implements Refreshable {
             "Kode", "Nama", "Stok", "Minimal", "Status");
     private final DefaultTableModel modelPesanan = modelBaru(
             "Kode", "Pelanggan", "Tanggal", "Status", "Total");
+    private final DefaultTableModel modelAntrean = modelBaru(
+            "Kode", "Pelanggan", "Kendaraan", "Jadwal", "Status");
 
     public DashboardPanel(DashboardService dashboardService) {
         this.dashboardService = dashboardService;
@@ -1327,23 +657,30 @@ public class DashboardPanel extends JPanel implements Refreshable {
         kartu.add(kartu("Pelanggan", pelangganValue, "terdaftar", Theme.SIDEBAR));
         add(kartu, BorderLayout.NORTH);
 
-        JPanel tengah = new JPanel(new GridLayout(1, 2, 16, 0));
+        JPanel tengah = new JPanel(new GridLayout(1, 3, 14, 0));
         tengah.setOpaque(false);
 
         JTable tabelStok = Theme.table();
         tabelStok.setModel(modelStok);
         tabelStok.getColumnModel().getColumn(4).setCellRenderer(Theme.statusRenderer());
-        Theme.styleTableColumns(tabelStok, 80, 190, 60, 70, 90);
+        Theme.styleTableColumns(tabelStok, 75, 150, 55, 60, 80);
 
         JTable tabelPesanan = Theme.table();
         tabelPesanan.setModel(modelPesanan);
         tabelPesanan.getColumnModel().getColumn(3).setCellRenderer(Theme.statusRenderer());
-        Theme.styleTableColumns(tabelPesanan, 130, 150, 110, 90, 100);
+        Theme.styleTableColumns(tabelPesanan, 115, 120, 105, 85, 90);
+
+        JTable tabelAntrean = Theme.table();
+        tabelAntrean.setModel(modelAntrean);
+        tabelAntrean.getColumnModel().getColumn(4).setCellRenderer(Theme.statusRenderer());
+        Theme.styleTableColumns(tabelAntrean, 110, 110, 105, 105, 100);
 
         tengah.add(kartuTabel("Stok Menipis",
                 "Spare part yang perlu segera ditambah", tabelStok));
         tengah.add(kartuTabel("Pesanan Terbaru",
                 "5 pesanan terakhir yang masuk", tabelPesanan));
+        tengah.add(kartuTabel("Antrean Terbaru",
+                "5 pendaftaran servis terakhir", tabelAntrean));
         add(tengah, BorderLayout.CENTER);
     }
 
@@ -1429,13 +766,26 @@ public class DashboardPanel extends JPanel implements Refreshable {
                 FormatUtil.rupiah(item.hitungTotal())
             });
         }
+
+        modelAntrean.setRowCount(0);
+        List<PendaftaranServis> antrean = dashboardService.antreanTerbaru(5);
+        for (PendaftaranServis item : antrean) {
+            modelAntrean.addRow(new Object[]{
+                item.getKodeAntrean(),
+                item.getPelanggan().getNama(),
+                item.getKendaraan().getPlatNomor(),
+                FormatUtil.tanggal(item.getJadwalServis()),
+                item.getStatus().getLabel()
+            });
+        }
     }
 }
+
 ```
 
-## src/kaboygarage/gui/FormatUtil.java
+## src/main/java/kaboygarage/gui/FormatUtil.java
 
-```java
+`$lang
 package kaboygarage.gui;
 
 import java.math.BigDecimal;
@@ -1495,87 +845,155 @@ public final class FormatUtil {
         }
     }
 }
+
 ```
 
-## src/kaboygarage/gui/GuiMain.java
+## src/main/java/kaboygarage/gui/LaporanCepatDialog.java
 
-```java
+`$lang
 package kaboygarage.gui;
 
-import javax.swing.JOptionPane;
-import javax.swing.SwingUtilities;
+import kaboygarage.ApplicationContextHolder;
+import kaboygarage.util.ReportGenerator;
+
+import javax.swing.*;
+import javax.swing.border.EmptyBorder;
+import java.awt.*;
 
 /**
- * Entry point aplikasi desktop Kaboy Garage.
+ * Dialog akses cepat laporan JasperReports tanpa perlu login admin.
+ * Dipanggil langsung dari layar LoginFrame.
  */
-public final class GuiMain {
+public class LaporanCepatDialog extends JDialog {
 
-    private GuiMain() {
+    public LaporanCepatDialog(Frame owner) {
+        super(owner, "Laporan Kaboy Garage (Tanpa Login)", true);
+        setDefaultCloseOperation(DISPOSE_ON_CLOSE);
+        setResizable(false);
+        setSize(430, 400);
+        setLocationRelativeTo(owner);
+
+        JPanel root = new JPanel(new BorderLayout());
+        root.setBackground(Theme.CARD);
+        setContentPane(root);
+
+        root.add(buatHeader(), BorderLayout.NORTH);
+        root.add(buatForm(), BorderLayout.CENTER);
     }
 
-    public static void main(String[] args) {
-        Theme.install();
-        SwingUtilities.invokeLater(() -> {
-            try {
-                new LoginFrame().setVisible(true);
-            } catch (Throwable ex) {
-                ex.printStackTrace();
-                JOptionPane.showMessageDialog(null,
-                        "Aplikasi gagal dijalankan:\n" + ex.getMessage(),
-                        "Kaboy Garage", JOptionPane.ERROR_MESSAGE);
-            }
-        });
+    private JPanel buatHeader() {
+        JPanel header = new JPanel();
+        header.setBackground(Theme.ACCENT_DARK);
+        header.setBorder(new EmptyBorder(20, 24, 18, 24));
+        header.setLayout(new BoxLayout(header, BoxLayout.Y_AXIS));
+
+        JLabel judul = new JLabel("LAPORAN KABOY GARAGE");
+        judul.setFont(new Font("Segoe UI", Font.BOLD, 18));
+        judul.setForeground(Color.WHITE);
+        judul.setAlignmentX(LEFT_ALIGNMENT);
+
+        JLabel sub = new JLabel("Akses cepat tanpa login admin");
+        sub.setFont(Theme.FONT_SMALL);
+        sub.setForeground(new Color(255, 224, 196));
+        sub.setAlignmentX(LEFT_ALIGNMENT);
+
+        header.add(judul);
+        header.add(Box.createVerticalStrut(4));
+        header.add(sub);
+        return header;
+    }
+
+    private JPanel buatForm() {
+        JPanel wrapper = new JPanel(new GridBagLayout());
+        wrapper.setBackground(Theme.CARD);
+        wrapper.setBorder(new EmptyBorder(20, 24, 18, 24));
+
+        GridBagConstraints gbc = new GridBagConstraints();
+        gbc.gridx = 0;
+        gbc.weightx = 1;
+        gbc.fill = GridBagConstraints.HORIZONTAL;
+        gbc.anchor = GridBagConstraints.CENTER;
+
+        JLabel keterangan = new JLabel(
+                "<html>Data diambil langsung dari database <b>kaboy_garage</b>.<br>"
+                        + "Klik tombol untuk membuka ketiga laporan dalam satu tampilan.</html>");
+        keterangan.setFont(Theme.FONT_SMALL);
+        keterangan.setForeground(Theme.MUTED);
+        gbc.gridy = 0;
+        gbc.insets = new Insets(0, 0, 14, 0);
+        wrapper.add(keterangan, gbc);
+
+        tambahTombol(wrapper, gbc, 1, "Lihat Semua Laporan",
+                ReportGenerator::generateGabunganReport);
+
+        JButton tutup = Theme.secondaryButton("Tutup");
+        tutup.setPreferredSize(new Dimension(0, 34));
+        tutup.addActionListener(e -> dispose());
+        gbc.gridy = 2;
+        gbc.insets = new Insets(14, 0, 0, 0);
+        wrapper.add(tutup, gbc);
+
+        return wrapper;
+    }
+
+    private void tambahTombol(JPanel panel, GridBagConstraints gbc, int baris,
+                              String label, LaporanTask task) {
+        JButton tombol = Theme.primaryButton(label);
+        tombol.setPreferredSize(new Dimension(0, 38));
+        tombol.addActionListener(e -> jalankan(task));
+        gbc.gridy = baris;
+        gbc.insets = new Insets(0, 0, 10, 0);
+        panel.add(tombol, gbc);
+    }
+
+    private void jalankan(LaporanTask task) {
+        try {
+            ReportGenerator generator = ApplicationContextHolder.getBean(ReportGenerator.class);
+            task.jalankan(generator);
+        } catch (Exception ex) {
+            Theme.showError(this, "Gagal membuat laporan: " + ex.getMessage());
+        }
+    }
+
+    @FunctionalInterface
+    private interface LaporanTask {
+        void jalankan(ReportGenerator generator) throws Exception;
     }
 }
+
 ```
 
-## src/kaboygarage/gui/LoginFrame.java
+## src/main/java/kaboygarage/gui/LoginFrame.java
 
-```java
+`$lang
 package kaboygarage.gui;
 
-import kaboygarage.db.Database;
+import kaboygarage.ApplicationContextHolder;
 import kaboygarage.exception.AplikasiException;
 import kaboygarage.model.Admin;
 import kaboygarage.service.AuthService;
 
-import javax.swing.Box;
-import javax.swing.BoxLayout;
-import javax.swing.JButton;
-import javax.swing.JCheckBox;
-import javax.swing.JFrame;
-import javax.swing.JLabel;
-import javax.swing.JPanel;
-import javax.swing.JPasswordField;
-import javax.swing.JTextField;
-import javax.swing.SwingConstants;
+import org.springframework.context.ApplicationContext;
+
+import javax.sql.DataSource;
+import javax.swing.*;
 import javax.swing.border.EmptyBorder;
-import java.awt.BorderLayout;
-import java.awt.Color;
-import java.awt.Dimension;
-import java.awt.Font;
-import java.awt.GradientPaint;
-import java.awt.Graphics;
-import java.awt.Graphics2D;
-import java.awt.GridBagConstraints;
-import java.awt.GridBagLayout;
-import java.awt.Insets;
-import java.awt.RenderingHints;
-import java.awt.Toolkit;
-import java.sql.SQLException;
+import java.awt.*;
+import java.sql.Connection;
 
 /**
  * Halaman login admin Kaboy Garage.
  */
 public class LoginFrame extends JFrame {
 
-    private final AuthService authService = new AuthService();
+    private final ApplicationContext applicationContext;
     private final JTextField usernameField = Theme.textField();
     private final JPasswordField passwordField = Theme.passwordField();
     private final JLabel statusLabel = new JLabel(" ", SwingConstants.CENTER);
     private final JButton loginButton = Theme.primaryButton("Masuk");
 
-    public LoginFrame() {
+    public LoginFrame(ApplicationContext applicationContext) {
+        this.applicationContext = applicationContext;
         setTitle("Kaboy Garage - Login Admin");
         setDefaultCloseOperation(EXIT_ON_CLOSE);
         Dimension layar = Toolkit.getDefaultToolkit().getScreenSize();
@@ -1609,7 +1027,7 @@ public class LoginFrame extends JFrame {
         judul.setForeground(new Color(255, 224, 196));
         judul.setAlignmentX(LEFT_ALIGNMENT);
 
-        JLabel kampus = new JLabel("Spare Part  |  Pesanan  |  Waiting List Servis");
+        JLabel kampus = new JLabel("Spare Part  |  Pesanan  |  Waiting List  |  Laporan");
         kampus.setFont(Theme.FONT);
         kampus.setForeground(new Color(230, 210, 190));
         kampus.setAlignmentX(LEFT_ALIGNMENT);
@@ -1688,25 +1106,64 @@ public class LoginFrame extends JFrame {
         gbc.insets = new Insets(0, 0, 0, 0);
         form.add(hint, gbc);
 
+        JButton laporanButton = Theme.secondaryButton("Lihat Laporan (Tanpa Login)");
+        laporanButton.setPreferredSize(new Dimension(0, 36));
+        laporanButton.addActionListener(e -> new LaporanCepatDialog(this).setVisible(true));
+        gbc.gridy = 9;
+        gbc.insets = new Insets(16, 0, 0, 0);
+        form.add(laporanButton, gbc);
+
         wrapper.add(form);
         return wrapper;
     }
 
     private void cekDatabase() {
-        try {
-            String versi = Database.testConnection();
-            statusLabel.setText("Terhubung ke " + versi);
-            statusLabel.setForeground(Theme.ACCENT_DARK);
-        } catch (SQLException e) {
-            statusLabel.setText("Database belum siap - jalankan MySQL dan import SQL");
-            statusLabel.setForeground(Theme.DANGER);
-        }
+        statusLabel.setText("Mengecek database...");
+        statusLabel.setForeground(Theme.MUTED);
+
+        // Cek koneksi di background agar layar login tidak freeze.
+        new SwingWorker<String, Void>() {
+            @Override
+            protected String doInBackground() throws Exception {
+                DataSource dataSource = applicationContext.getBean(DataSource.class);
+                try (Connection connection = dataSource.getConnection()) {
+                    if (!connection.isValid(2)) {
+                        return null;
+                    }
+                    return connection.getMetaData().getDatabaseProductName() + " "
+                            + connection.getMetaData().getDatabaseProductVersion();
+                }
+            }
+
+            @Override
+            protected void done() {
+                try {
+                    String info = get();
+                    if (info == null) {
+                        statusLabel.setText("Database belum siap");
+                        statusLabel.setForeground(Theme.DANGER);
+                    } else {
+                        statusLabel.setText("Terhubung ke database");
+                        statusLabel.setToolTipText(info);
+                        statusLabel.setForeground(Theme.ACCENT_DARK);
+                    }
+                } catch (Exception e) {
+                    statusLabel.setText("Database belum siap");
+                    statusLabel.setForeground(Theme.DANGER);
+                    statusLabel.setToolTipText(e.getMessage());
+                }
+            }
+        }.execute();
     }
 
     private void login() {
         try {
+            AuthService authService = ApplicationContextHolder.getBean(AuthService.class);
             Admin admin = authService.login(
                     usernameField.getText(), new String(passwordField.getPassword()));
+            if (admin == null) {
+                throw new AplikasiException("Username atau password salah.");
+            }
             MainFrame mainFrame = new MainFrame(admin);
             mainFrame.setVisible(true);
             dispose();
@@ -1719,35 +1176,31 @@ public class LoginFrame extends JFrame {
         }
     }
 
-    /**
-     * Panel header dengan gradasi warna gelap ke oranye.
-     */
     private static final class GradientPanel extends JPanel {
-
-        private GradientPanel() {
+        GradientPanel() {
             setOpaque(false);
         }
 
         @Override
-        protected void paintComponent(Graphics graphics) {
-            Graphics2D g2 = (Graphics2D) graphics.create();
-            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
-                    RenderingHints.VALUE_ANTIALIAS_ON);
-            g2.setPaint(new GradientPaint(0, 0, Theme.SIDEBAR,
-                    getWidth(), getHeight(), Theme.ACCENT_DARK));
+        protected void paintComponent(Graphics g) {
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g2.setPaint(new GradientPaint(0, 0, Theme.SIDEBAR, getWidth(), getHeight(), Theme.ACCENT_DARK));
             g2.fillRect(0, 0, getWidth(), getHeight());
             g2.dispose();
-            super.paintComponent(graphics);
+            super.paintComponent(g);
         }
     }
 }
+
 ```
 
-## src/kaboygarage/gui/MainFrame.java
+## src/main/java/kaboygarage/gui/MainFrame.java
 
-```java
+`$lang
 package kaboygarage.gui;
 
+import kaboygarage.ApplicationContextHolder;
 import kaboygarage.model.Admin;
 import kaboygarage.service.DashboardService;
 import kaboygarage.service.PelangganService;
@@ -1778,6 +1231,11 @@ import java.util.Map;
 public class MainFrame extends JFrame {
 
     private final Admin admin;
+    private final DashboardService dashboardService = ApplicationContextHolder.getBean(DashboardService.class);
+    private final PelangganService pelangganService = ApplicationContextHolder.getBean(PelangganService.class);
+    private final SparePartService sparePartService = ApplicationContextHolder.getBean(SparePartService.class);
+    private final PesananService pesananService = ApplicationContextHolder.getBean(PesananService.class);
+    private final WaitingListService waitingListService = ApplicationContextHolder.getBean(WaitingListService.class);
     private final CardLayout cardLayout = new CardLayout();
     private final JPanel content = new JPanel(cardLayout);
     private final Map<String, JButton> navButtons = new LinkedHashMap<>();
@@ -1842,6 +1300,7 @@ public class MainFrame extends JFrame {
         tambahNav(nav, "pesanan", "Pesanan");
         tambahNav(nav, "waitinglist", "Waiting List");
         tambahNav(nav, "pelanggan", "Pelanggan");
+        tambahNav(nav, "reports", "Laporan");
         sidebar.add(nav, BorderLayout.CENTER);
 
         JPanel bawah = new JPanel();
@@ -1920,19 +1379,22 @@ public class MainFrame extends JFrame {
         content.setBackground(Theme.BACKGROUND);
         content.setBorder(new EmptyBorder(18, 20, 20, 20));
 
-        DashboardPanel dashboard = new DashboardPanel(new DashboardService());
-        SparePartPanel sparePart = new SparePartPanel(new SparePartService());
-        PelangganPanel pelanggan = new PelangganPanel(new PelangganService());
+        // Gunakan bean Spring yang sudah di-inject, jangan membuat service manual.
+        DashboardPanel dashboard = new DashboardPanel(dashboardService);
+        SparePartPanel sparePart = new SparePartPanel(sparePartService);
+        PelangganPanel pelanggan = new PelangganPanel(pelangganService);
         PesananPanel pesanan = new PesananPanel(
-                new PesananService(), new PelangganService(), new SparePartService());
+                pesananService, pelangganService, sparePartService);
         WaitingListPanel waitingList = new WaitingListPanel(
-                new WaitingListService(), new PelangganService());
+                waitingListService, pelangganService);
+        ReportsPanel reports = new ReportsPanel();
 
         daftarPanel("dashboard", dashboard);
         daftarPanel("sparepart", sparePart);
         daftarPanel("pesanan", pesanan);
         daftarPanel("waitinglist", waitingList);
         daftarPanel("pelanggan", pelanggan);
+        daftarPanel("reports", reports);
 
         infoHalaman.put("dashboard",
                 new String[]{"Dashboard", "Ringkasan operasional bengkel hari ini"});
@@ -1944,6 +1406,8 @@ public class MainFrame extends JFrame {
                 new String[]{"Waiting List Servis", "Daftar antrean dan jadwal servis kendaraan"});
         infoHalaman.put("pelanggan",
                 new String[]{"Pelanggan", "Kelola data pelanggan dan kendaraannya"});
+        infoHalaman.put("reports",
+                new String[]{"Laporan", "Buat laporan pelanggan, pesanan, dan stok spare part"});
 
         main.add(content, BorderLayout.CENTER);
         return main;
@@ -1978,15 +1442,16 @@ public class MainFrame extends JFrame {
     private void keluar() {
         if (Theme.confirm(this, "Keluar dari aplikasi?")) {
             dispose();
-            new LoginFrame().setVisible(true);
+            new LoginFrame(ApplicationContextHolder.getApplicationContext()).setVisible(true);
         }
     }
 }
+
 ```
 
-## src/kaboygarage/gui/PelangganPanel.java
+## src/main/java/kaboygarage/gui/PelangganPanel.java
 
-```java
+`$lang
 package kaboygarage.gui;
 
 import kaboygarage.exception.AplikasiException;
@@ -2438,11 +1903,12 @@ public class PelangganPanel extends JPanel implements Refreshable {
         tabelKendaraan.clearSelection();
     }
 }
+
 ```
 
-## src/kaboygarage/gui/PesananPanel.java
+## src/main/java/kaboygarage/gui/PesananPanel.java
 
-```java
+`$lang
 package kaboygarage.gui;
 
 import kaboygarage.dto.ItemPesanan;
@@ -2972,11 +2438,12 @@ public class PesananPanel extends JPanel implements Refreshable {
         dialog.setVisible(true);
     }
 }
+
 ```
 
-## src/kaboygarage/gui/Refreshable.java
+## src/main/java/kaboygarage/gui/Refreshable.java
 
-```java
+`$lang
 package kaboygarage.gui;
 
 /**
@@ -2986,11 +2453,121 @@ public interface Refreshable {
 
     void refreshData();
 }
+
 ```
 
-## src/kaboygarage/gui/SparePartPanel.java
+## src/main/java/kaboygarage/gui/ReportsPanel.java
 
-```java
+`$lang
+package kaboygarage.gui;
+
+import kaboygarage.ApplicationContextHolder;
+import kaboygarage.util.ReportGenerator;
+import kaboygarage.util.StudioConnector;
+import javax.swing.*;
+import java.awt.*;
+
+public class ReportsPanel extends JPanel implements Refreshable {
+
+    private ReportGenerator reportGenerator;
+
+    public ReportsPanel() {
+        setLayout(new BorderLayout());
+        setOpaque(false);
+        
+        JPanel container = new JPanel();
+        container.setLayout(new GridBagLayout());
+        container.setOpaque(false);
+        
+        GridBagConstraints gbc = new GridBagConstraints();
+        gbc.insets = new Insets(10, 10, 10, 10);
+        gbc.gridx = 0;
+        gbc.gridy = 0;
+        gbc.anchor = GridBagConstraints.CENTER;
+        
+        JLabel title = new JLabel("Laporan Kaboy Garage");
+        title.setFont(new Font("Segoe UI", Font.BOLD, 16));
+        title.setForeground(Theme.TEXT);
+        gbc.gridy = 0;
+        container.add(title, gbc);
+        
+        gbc.gridy = 1;
+        gbc.insets = new Insets(20, 10, 10, 10);
+
+        JButton btnSemua = Theme.primaryButton("Lihat Semua Laporan");
+        btnSemua.setPreferredSize(new Dimension(260, 38));
+        btnSemua.addActionListener(e -> generateGabunganReport());
+        container.add(btnSemua, gbc);
+
+        gbc.gridy = 3;
+        gbc.insets = new Insets(30, 10, 6, 10);
+        JLabel studioLabel = new JLabel("Edit desain di Jaspersoft Studio:");
+        studioLabel.setFont(new Font("Segoe UI", Font.BOLD, 12));
+        studioLabel.setForeground(Theme.TEXT);
+        container.add(studioLabel, gbc);
+
+        gbc.gridy = 4;
+        gbc.insets = new Insets(4, 10, 6, 10);
+        JComboBox<String> cmbStudioReport = new JComboBox<>(new String[]{
+            "PelangganReport.jrxml",
+            "PesananReport.jrxml",
+            "SparepartReport.jrxml"
+        });
+        cmbStudioReport.setPreferredSize(new Dimension(260, 30));
+        container.add(cmbStudioReport, gbc);
+
+        gbc.gridy = 5;
+        gbc.insets = new Insets(4, 10, 10, 10);
+        JButton btnBukaStudio = Theme.secondaryButton("Buka di Jaspersoft Studio");
+        btnBukaStudio.addActionListener(e ->
+                bukaDiStudio((String) cmbStudioReport.getSelectedItem()));
+        container.add(btnBukaStudio, gbc);
+
+        add(container, BorderLayout.CENTER);
+    }
+
+    private ReportGenerator getReportGenerator() {
+        if (reportGenerator == null) {
+            try {
+                reportGenerator = ApplicationContextHolder.getBean(ReportGenerator.class);
+            } catch (Exception ex) {
+                Theme.showError(this, "ReportGenerator tidak tersedia: " + ex.getMessage());
+                return null;
+            }
+        }
+        return reportGenerator;
+    }
+
+    private void generateGabunganReport() {
+        ReportGenerator generator = getReportGenerator();
+        if (generator != null) {
+            try {
+                generator.generateGabunganReport();
+            } catch (Exception ex) {
+                Theme.showError(this, "Gagal membuat laporan: " + ex.getMessage());
+            }
+        }
+    }
+
+    private void bukaDiStudio(String namaFile) {
+        try {
+            StudioConnector.bukaDiStudio(namaFile);
+        } catch (Exception ex) {
+            Theme.showError(this, "Gagal membuka Jaspersoft Studio: " + ex.getMessage());
+        }
+    }
+
+    @Override
+    public void refreshData() {
+        // No data to refresh for reports panel
+    }
+}
+
+```
+
+## src/main/java/kaboygarage/gui/SparePartPanel.java
+
+`$lang
 package kaboygarage.gui;
 
 import kaboygarage.exception.AplikasiException;
@@ -3284,11 +2861,12 @@ public class SparePartPanel extends JPanel implements Refreshable {
         kodeField.requestFocusInWindow();
     }
 }
+
 ```
 
-## src/kaboygarage/gui/Theme.java
+## src/main/java/kaboygarage/gui/Theme.java
 
-```java
+`$lang
 package kaboygarage.gui;
 
 import javax.swing.BorderFactory;
@@ -3683,11 +3261,12 @@ public final class Theme {
         }
     }
 }
+
 ```
 
-## src/kaboygarage/gui/WaitingListPanel.java
+## src/main/java/kaboygarage/gui/WaitingListPanel.java
 
-```java
+`$lang
 package kaboygarage.gui;
 
 import kaboygarage.exception.AplikasiException;
@@ -4075,41 +3654,75 @@ public class WaitingListPanel extends JPanel implements Refreshable {
         }
     }
 }
+
 ```
 
-## src/kaboygarage/main/Main.java
+## src/main/java/kaboygarage/KaboyGarageApplication.java
 
-```java
-package kaboygarage.main;
+`$lang
+package kaboygarage;
 
-import kaboygarage.gui.GuiMain;
+import kaboygarage.gui.LoginFrame;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.context.ApplicationContext;
+
+import javax.swing.SwingUtilities;
 
 /**
- * Launcher kompatibilitas. Entry point utama ada di {@link GuiMain}.
+ * Spring Boot Application starter untuk Kaboy Garage Desktop Swing App.
  */
-public class Main {
+@SpringBootApplication
+public class KaboyGarageApplication {
 
     public static void main(String[] args) {
-        GuiMain.main(args);
+        ApplicationContext applicationContext = SpringApplication.run(KaboyGarageApplication.class, args);
+        
+        // Set static ApplicationContext untuk akses di GUI
+        ApplicationContextHolder.setApplicationContext(applicationContext);
+        
+        // Launch Swing GUI on EDT
+        SwingUtilities.invokeLater(() -> {
+            try {
+                new LoginFrame(applicationContext).setVisible(true);
+            } catch (Throwable ex) {
+                ex.printStackTrace();
+            }
+        });
     }
 }
+
 ```
 
-## src/kaboygarage/model/Admin.java
+## src/main/java/kaboygarage/model/Admin.java
 
-```java
+`$lang
 package kaboygarage.model;
 
 import kaboygarage.util.Validasi;
 
+import jakarta.persistence.*;
+
 /**
  * INHERITANCE: Admin adalah Orang yang memiliki akun untuk masuk ke aplikasi.
  */
+@Entity
+@Table(name = "admin", uniqueConstraints = {
+    @UniqueConstraint(name = "uk_admin_username", columnNames = "username")
+})
 public class Admin extends Orang {
 
+    @Column(nullable = false, length = 50)
     private String username;
+
+    @Column(nullable = false, name = "password_hash", length = 64)
     private String passwordHash;
+
+    @Column(nullable = false)
     private boolean aktif = true;
+
+    public Admin() {
+    }
 
     public Admin(String nama, String noHp, String username, String passwordHash) {
         super(nama, noHp);
@@ -4151,26 +3764,47 @@ public class Admin extends Orang {
         return getNama() + " (" + username + ")";
     }
 }
+
 ```
 
-## src/kaboygarage/model/DetailPesanan.java
+## src/main/java/kaboygarage/model/DetailPesanan.java
 
-```java
+`$lang
 package kaboygarage.model;
 
+import jakarta.persistence.*;
 import java.math.BigDecimal;
 
 /**
  * Satu baris item pada pesanan. Harga disimpan sebagai snapshot agar total
  * pesanan lama tidak berubah ketika harga katalog diperbarui.
  */
+@Entity
+@Table(name = "detail_pesanan")
 public class DetailPesanan {
 
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    @ManyToOne(fetch = FetchType.EAGER)
+    @JoinColumn(name = "pesanan_id", nullable = false,
+                foreignKey = @ForeignKey(name = "fk_detail_pesanan"))
     private Pesanan pesanan;
+
+    @ManyToOne(fetch = FetchType.EAGER)
+    @JoinColumn(name = "spare_part_id", nullable = false,
+                foreignKey = @ForeignKey(name = "fk_detail_spare_part"))
     private SparePart sparePart;
+
+    @Column(nullable = false)
     private int jumlah;
+
+    @Column(nullable = false, name = "harga_satuan", precision = 12, scale = 2)
     private BigDecimal hargaSatuan;
+
+    public DetailPesanan() {
+    }
 
     public DetailPesanan(Pesanan pesanan, SparePart sparePart, int jumlah,
                          BigDecimal hargaSatuan) {
@@ -4234,11 +3868,12 @@ public class DetailPesanan {
         this.hargaSatuan = hargaSatuan;
     }
 }
+
 ```
 
-## src/kaboygarage/model/JenisServis.java
+## src/main/java/kaboygarage/model/JenisServis.java
 
-```java
+`$lang
 package kaboygarage.model;
 
 /**
@@ -4273,11 +3908,12 @@ public enum JenisServis {
         return label + " (" + estimasiMenit + " menit)";
     }
 }
+
 ```
 
-## src/kaboygarage/model/KategoriSparePart.java
+## src/main/java/kaboygarage/model/KategoriSparePart.java
 
-```java
+`$lang
 package kaboygarage.model;
 
 /**
@@ -4306,14 +3942,17 @@ public enum KategoriSparePart {
         return label;
     }
 }
+
 ```
 
-## src/kaboygarage/model/Kendaraan.java
+## src/main/java/kaboygarage/model/Kendaraan.java
 
-```java
+`$lang
 package kaboygarage.model;
 
 import kaboygarage.util.Validasi;
+
+import jakarta.persistence.*;
 
 /**
  * Kendaraan milik pelanggan yang didaftarkan untuk servis.
@@ -4321,14 +3960,40 @@ import kaboygarage.util.Validasi;
  * <p>Relasi ke {@link Pelanggan} menunjukkan composition/association: satu
  * kendaraan pasti dimiliki satu pelanggan.</p>
  */
+@Entity
+@Table(name = "kendaraan", uniqueConstraints = {
+    @UniqueConstraint(name = "uk_kendaraan_plat", columnNames = "plat_nomor")
+})
 public class Kendaraan {
 
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    @ManyToOne(fetch = FetchType.EAGER)
+    @JoinColumn(name = "pelanggan_id", nullable = false, 
+                foreignKey = @ForeignKey(name = "fk_kendaraan_pelanggan"))
     private Pelanggan pelanggan;
+
+    @Column(nullable = false, length = 50)
     private String merk;
+
+    @Column(nullable = false, length = 50)
     private String model;
+
+    @Column(nullable = false, name = "plat_nomor", length = 15)
     private String platNomor;
+
+    @Column(nullable = false)
     private int tahun;
+
+    // Tidak memakai cascade delete: kendaraan yang punya riwayat servis
+    // tidak boleh dihapus begitu saja.
+    @OneToMany(mappedBy = "kendaraan")
+    private java.util.List<PendaftaranServis> daftarServis = new java.util.ArrayList<>();
+
+    public Kendaraan() {
+    }
 
     public Kendaraan(Pelanggan pelanggan, String merk, String model,
                      String platNomor, int tahun) {
@@ -4354,7 +4019,7 @@ public class Kendaraan {
         return pelanggan;
     }
 
-    public final void setPelanggan(Pelanggan pelanggan) {
+    public void setPelanggan(Pelanggan pelanggan) {
         if (pelanggan == null) {
             throw new IllegalArgumentException("Pelanggan kendaraan wajib dipilih.");
         }
@@ -4402,15 +4067,17 @@ public class Kendaraan {
         return platNomor + " - " + merk + " " + model;
     }
 }
+
 ```
 
-## src/kaboygarage/model/Orang.java
+## src/main/java/kaboygarage/model/Orang.java
 
-```java
+`$lang
 package kaboygarage.model;
 
 import kaboygarage.util.Validasi;
 
+import jakarta.persistence.*;
 import java.util.Objects;
 
 /**
@@ -4420,10 +4087,17 @@ import java.util.Objects;
  * langsung karena perannya ditentukan oleh subclass melalui
  * {@link #getPeran()} (abstraction + polymorphism).</p>
  */
+@MappedSuperclass
 public abstract class Orang {
 
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    @Column(nullable = false, length = 100)
     private String nama;
+
+    @Column(nullable = false, name = "no_hp", length = 20)
     private String noHp;
 
     protected Orang() {
@@ -4455,7 +4129,7 @@ public abstract class Orang {
         return nama;
     }
 
-    public final void setNama(String nama) {
+    public void setNama(String nama) {
         this.nama = Validasi.wajibIsi(nama, "Nama");
     }
 
@@ -4463,7 +4137,7 @@ public abstract class Orang {
         return noHp;
     }
 
-    public final void setNoHp(String noHp) {
+    public void setNoHp(String noHp) {
         this.noHp = Validasi.wajibIsi(noHp, "Nomor HP");
     }
 
@@ -4484,21 +4158,43 @@ public abstract class Orang {
         return Objects.hashCode(id);
     }
 }
+
 ```
 
-## src/kaboygarage/model/Pelanggan.java
+## src/main/java/kaboygarage/model/Pelanggan.java
 
-```java
+`$lang
 package kaboygarage.model;
+
+import jakarta.persistence.*;
 
 /**
  * INHERITANCE: Pelanggan adalah Orang yang memesan spare part dan/atau
  * mendaftarkan kendaraannya untuk servis.
  */
+@Entity
+@Table(name = "pelanggan")
 public class Pelanggan extends Orang {
 
+    @Column(nullable = true, length = 100)
     private String email;
+
+    @Column(nullable = true, length = 255)
     private String alamat;
+
+    // Tidak memakai cascade delete: pelanggan yang masih punya kendaraan,
+    // pesanan, atau servis harus ditolak oleh service (menjaga riwayat data).
+    @OneToMany(mappedBy = "pelanggan")
+    private java.util.List<Kendaraan> daftarKendaraan = new java.util.ArrayList<>();
+
+    @OneToMany(mappedBy = "pelanggan")
+    private java.util.List<Pesanan> daftarPesanan = new java.util.ArrayList<>();
+
+    @OneToMany(mappedBy = "pelanggan")
+    private java.util.List<PendaftaranServis> daftarServis = new java.util.ArrayList<>();
+
+    public Pelanggan() {
+    }
 
     public Pelanggan(String nama, String noHp, String email, String alamat) {
         super(nama, noHp);
@@ -4532,33 +4228,70 @@ public class Pelanggan extends Orang {
         return getNama() + " - " + getNoHp();
     }
 }
+
 ```
 
-## src/kaboygarage/model/PendaftaranServis.java
+## src/main/java/kaboygarage/model/PendaftaranServis.java
 
-```java
+`$lang
 package kaboygarage.model;
 
 import kaboygarage.exception.AplikasiException;
 
+import jakarta.persistence.*;
 import java.time.LocalDateTime;
 
 /**
  * Pendaftaran servis kendaraan (waiting list) beserta nomor antrean dan jadwal.
  */
+@Entity
+@Table(name = "pendaftaran_servis", uniqueConstraints = {
+    @UniqueConstraint(name = "uk_pendaftaran_kode", columnNames = "kode_antrean")
+})
 public class PendaftaranServis {
 
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    @Column(nullable = false, name = "kode_antrean", length = 30)
     private String kodeAntrean;
+
+    @Column(nullable = false, name = "nomor_antrean")
     private int nomorAntrean;
+
+    @ManyToOne(fetch = FetchType.EAGER)
+    @JoinColumn(name = "pelanggan_id", nullable = false,
+                foreignKey = @ForeignKey(name = "fk_pendaftaran_pelanggan"))
     private Pelanggan pelanggan;
+
+    @ManyToOne(fetch = FetchType.EAGER)
+    @JoinColumn(name = "kendaraan_id", nullable = false,
+                foreignKey = @ForeignKey(name = "fk_pendaftaran_kendaraan"))
     private Kendaraan kendaraan;
+
+    @Column(nullable = false, name = "jenis_servis", length = 30)
+    @Enumerated(EnumType.STRING)
     private JenisServis jenisServis;
+
+    @Column(nullable = false, length = 255)
     private String keluhan;
+
+    @Column(nullable = false, name = "tanggal_diajukan")
     private LocalDateTime tanggalDiajukan;
+
+    @Column(nullable = true, name = "jadwal_servis")
     private LocalDateTime jadwalServis;
+
+    @Column(nullable = false, length = 20)
+    @Enumerated(EnumType.STRING)
     private StatusServis status = StatusServis.MENUNGGU;
+
+    @Column(nullable = true, name = "catatan_admin", length = 255)
     private String catatanAdmin;
+
+    public PendaftaranServis() {
+    }
 
     public PendaftaranServis(String kodeAntrean, int nomorAntrean, Pelanggan pelanggan,
                              Kendaraan kendaraan, JenisServis jenisServis, String keluhan) {
@@ -4725,15 +4458,17 @@ public class PendaftaranServis {
                 + " (" + status.getLabel() + ")";
     }
 }
+
 ```
 
-## src/kaboygarage/model/Pesanan.java
+## src/main/java/kaboygarage/model/Pesanan.java
 
-```java
+`$lang
 package kaboygarage.model;
 
 import kaboygarage.exception.AplikasiException;
 
+import jakarta.persistence.*;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -4746,15 +4481,39 @@ import java.util.List;
  * <p>Pesanan memiliki banyak detail item (one-to-many). Total selalu dihitung
  * dari detail sehingga tidak ada data uang yang terduplikasi.</p>
  */
+@Entity
+@Table(name = "pesanan", uniqueConstraints = {
+    @UniqueConstraint(name = "uk_pesanan_kode", columnNames = "kode")
+})
 public class Pesanan {
 
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    @Column(nullable = false, length = 30)
     private String kode;
+
+    @ManyToOne(fetch = FetchType.EAGER)
+    @JoinColumn(name = "pelanggan_id", nullable = false,
+                foreignKey = @ForeignKey(name = "fk_pesanan_pelanggan"))
     private Pelanggan pelanggan;
+
+    @Column(nullable = false, name = "tanggal_dibuat")
     private LocalDateTime tanggalDibuat;
+
+    @Column(nullable = false, length = 20)
+    @Enumerated(EnumType.STRING)
     private StatusPesanan status = StatusPesanan.BARU;
+
+    @Column(nullable = true, length = 255)
     private String catatan;
-    private final List<DetailPesanan> detail = new ArrayList<>();
+
+    @OneToMany(mappedBy = "pesanan", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
+    private List<DetailPesanan> detail = new ArrayList<>();
+
+    public Pesanan() {
+    }
 
     public Pesanan(String kode, Pelanggan pelanggan) {
         this(kode, pelanggan, LocalDateTime.now());
@@ -4793,9 +4552,22 @@ public class Pesanan {
             throw new AplikasiException("Jumlah item harus lebih besar dari 0.");
         }
         for (DetailPesanan item : detail) {
-            if (item.getSparePart() != null
-                    && item.getSparePart().getId() != null
-                    && item.getSparePart().getId().equals(sparePart.getId())) {
+            SparePart ada = item.getSparePart();
+            if (ada == null) {
+                continue;
+            }
+            boolean sama;
+            Long idAda = ada.getId();
+            Long idBaru = sparePart.getId();
+            if (idAda != null && idBaru != null) {
+                sama = idAda.equals(idBaru);
+            } else if (ada == sparePart) {
+                // Objek belum disimpan: cukup bandingkan referensinya.
+                sama = true;
+            } else {
+                sama = ada.getKode() != null && ada.getKode().equals(sparePart.getKode());
+            }
+            if (sama) {
                 item.tambahJumlah(jumlah);
                 return;
             }
@@ -4905,16 +4677,18 @@ public class Pesanan {
         return kode + " - " + pelanggan.getNama() + " (" + status.getLabel() + ")";
     }
 }
+
 ```
 
-## src/kaboygarage/model/SparePart.java
+## src/main/java/kaboygarage/model/SparePart.java
 
-```java
+`$lang
 package kaboygarage.model;
 
 import kaboygarage.exception.StokTidakCukupException;
 import kaboygarage.util.Validasi;
 
+import jakarta.persistence.*;
 import java.math.BigDecimal;
 
 /**
@@ -4924,17 +4698,46 @@ import java.math.BigDecimal;
  * {@link #tambahStok(int)} agar aturan stok tidak tersebar di GUI
  * (encapsulation perilaku).</p>
  */
+@Entity
+@Table(name = "spare_part", uniqueConstraints = {
+    @UniqueConstraint(name = "uk_spare_part_kode", columnNames = "kode")
+})
 public class SparePart {
 
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    @Column(nullable = false, length = 20)
     private String kode;
+
+    @Column(nullable = false, length = 100)
     private String nama;
+
+    @Column(nullable = true, length = 50)
     private String merk;
+
+    @Column(nullable = false, length = 20)
+    @Enumerated(EnumType.STRING)
     private KategoriSparePart kategori;
+
+    @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal harga;
+
+    @Column(nullable = false)
     private int stok;
+
+    @Column(nullable = false, name = "stok_minimal")
     private int stokMinimal = 3;
+
+    @Column(nullable = true, length = 255)
     private String deskripsi;
+
+    @OneToMany(mappedBy = "sparePart")
+    private java.util.List<DetailPesanan> daftarDetail = new java.util.ArrayList<>();
+
+    public SparePart() {
+    }
 
     public SparePart(String kode, String nama, String merk, KategoriSparePart kategori,
                      BigDecimal harga, int stok) {
@@ -5019,7 +4822,7 @@ public class SparePart {
         return kategori;
     }
 
-    public final void setKategori(KategoriSparePart kategori) {
+    public void setKategori(KategoriSparePart kategori) {
         if (kategori == null) {
             throw new IllegalArgumentException("Kategori spare part wajib dipilih.");
         }
@@ -5030,7 +4833,7 @@ public class SparePart {
         return harga;
     }
 
-    public final void setHarga(BigDecimal harga) {
+    public void setHarga(BigDecimal harga) {
         if (harga == null || harga.signum() <= 0) {
             throw new IllegalArgumentException("Harga spare part harus lebih besar dari 0.");
         }
@@ -5072,11 +4875,12 @@ public class SparePart {
         return kode + " - " + nama;
     }
 }
+
 ```
 
-## src/kaboygarage/model/StatusPesanan.java
+## src/main/java/kaboygarage/model/StatusPesanan.java
 
-```java
+`$lang
 package kaboygarage.model;
 
 /**
@@ -5131,11 +4935,12 @@ public enum StatusPesanan {
         return label;
     }
 }
+
 ```
 
-## src/kaboygarage/model/StatusServis.java
+## src/main/java/kaboygarage/model/StatusServis.java
 
-```java
+`$lang
 package kaboygarage.model;
 
 /**
@@ -5184,152 +4989,410 @@ public enum StatusServis {
         return label;
     }
 }
+
 ```
 
-## src/kaboygarage/service/AuthService.java
+## src/main/java/kaboygarage/repository/AdminRepository.java
 
-```java
+`$lang
+package kaboygarage.repository;
+
+import kaboygarage.model.Admin;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.stereotype.Repository;
+
+/**
+ * Spring Data JPA Repository untuk Admin.
+ */
+@Repository
+public interface AdminRepository extends JpaRepository<Admin, Long> {
+    Admin findByUsername(String username);
+}
+
+```
+
+## src/main/java/kaboygarage/repository/DetailPesananRepository.java
+
+`$lang
+package kaboygarage.repository;
+
+import kaboygarage.model.DetailPesanan;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.stereotype.Repository;
+
+/**
+ * Spring Data JPA Repository untuk DetailPesanan.
+ */
+@Repository
+public interface DetailPesananRepository extends JpaRepository<DetailPesanan, Long> {
+}
+
+```
+
+## src/main/java/kaboygarage/repository/KendaraanRepository.java
+
+`$lang
+package kaboygarage.repository;
+
+import kaboygarage.model.Kendaraan;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.stereotype.Repository;
+
+import java.util.List;
+
+/**
+ * Spring Data JPA Repository untuk Kendaraan.
+ */
+@Repository
+public interface KendaraanRepository extends JpaRepository<Kendaraan, Long> {
+    List<Kendaraan> findByPelangganId(Long pelangganId);
+
+    boolean existsByPelangganId(Long pelangganId);
+}
+
+```
+
+## src/main/java/kaboygarage/repository/PelangganRepository.java
+
+`$lang
+package kaboygarage.repository;
+
+import kaboygarage.model.Pelanggan;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.stereotype.Repository;
+
+/**
+ * Spring Data JPA Repository untuk Pelanggan.
+ */
+@Repository
+public interface PelangganRepository extends JpaRepository<Pelanggan, Long> {
+}
+
+```
+
+## src/main/java/kaboygarage/repository/PendaftaranServisRepository.java
+
+`$lang
+package kaboygarage.repository;
+
+import kaboygarage.model.PendaftaranServis;
+import kaboygarage.model.StatusServis;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import org.springframework.stereotype.Repository;
+
+import java.time.LocalDateTime;
+import java.util.Collection;
+import java.util.EnumSet;
+import java.util.List;
+
+/**
+ * Spring Data JPA Repository untuk PendaftaranServis.
+ */
+@Repository
+public interface PendaftaranServisRepository extends JpaRepository<PendaftaranServis, Long> {
+
+    long countByStatusNotIn(Collection<StatusServis> statuses);
+
+    default long countAktif() {
+        return countByStatusNotIn(EnumSet.of(StatusServis.SELESAI, StatusServis.DIBATALKAN));
+    }
+
+    List<PendaftaranServis> findAllByOrderByTanggalDiajukanDesc(Pageable pageable);
+
+    boolean existsByPelangganId(Long pelangganId);
+
+    boolean existsByKendaraanId(Long kendaraanId);
+
+    /**
+     * Nomor antrean maksimum pada satu rentang tanggal, dipakai agar nomor
+     * harian tidak bentrok setelah ada pendaftaran yang dibatalkan.
+     */
+    @Query("SELECT COALESCE(MAX(p.nomorAntrean), 0) FROM PendaftaranServis p "
+            + "WHERE p.tanggalDiajukan >= :start AND p.tanggalDiajukan < :end")
+    int maxNomorAntreanByTanggal(@Param("start") LocalDateTime start,
+                                 @Param("end") LocalDateTime end);
+}
+
+```
+
+## src/main/java/kaboygarage/repository/PesananRepository.java
+
+`$lang
+package kaboygarage.repository;
+
+import kaboygarage.model.Pesanan;
+import kaboygarage.model.StatusPesanan;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.stereotype.Repository;
+
+import java.util.Collection;
+import java.util.EnumSet;
+import java.util.List;
+
+/**
+ * Spring Data JPA Repository untuk Pesanan.
+ */
+@Repository
+public interface PesananRepository extends JpaRepository<Pesanan, Long> {
+
+    /**
+     * Derived query agar tidak membandingkan enum dengan string literal
+     * (rawan error di Hibernate 6).
+     */
+    long countByStatusNotIn(Collection<StatusPesanan> statuses);
+
+    default long countAktif() {
+        return countByStatusNotIn(EnumSet.of(StatusPesanan.SELESAI, StatusPesanan.DIBATALKAN));
+    }
+
+    List<Pesanan> findAllByOrderByTanggalDibuatDesc(Pageable pageable);
+
+    boolean existsByPelangganId(Long pelangganId);
+}
+
+```
+
+## src/main/java/kaboygarage/repository/SparePartRepository.java
+
+`$lang
+package kaboygarage.repository;
+
+import kaboygarage.model.SparePart;
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import org.springframework.stereotype.Repository;
+
+import java.util.List;
+import java.util.Optional;
+
+/**
+ * Spring Data JPA Repository untuk SparePart.
+ */
+@Repository
+public interface SparePartRepository extends JpaRepository<SparePart, Long> {
+
+    @Query("FROM SparePart WHERE LOWER(kode) LIKE LOWER(:pola) OR LOWER(nama) LIKE LOWER(:pola) OR LOWER(merk) LIKE LOWER(:pola) ORDER BY kode")
+    List<SparePart> findByKeyword(@Param("pola") String pola);
+
+    @Query("FROM SparePart WHERE stok <= stokMinimal ORDER BY stok, kode")
+    List<SparePart> findMenipis();
+
+    @Query("SELECT COUNT(*) FROM SparePart WHERE stok <= stokMinimal")
+    long countMenipis();
+
+    /**
+     * Kunci baris spare part saat membuat pesanan agar dua pesanan bersamaan
+     * tidak bisa menjual stok yang sama (race condition).
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT s FROM SparePart s WHERE s.id = :id")
+    Optional<SparePart> findByIdForUpdate(@Param("id") Long id);
+}
+
+```
+
+## src/main/java/kaboygarage/service/AuthService.java
+
+`$lang
 package kaboygarage.service;
 
-import kaboygarage.dao.AdminDao;
-import kaboygarage.exception.AplikasiException;
 import kaboygarage.model.Admin;
+import kaboygarage.repository.AdminRepository;
+import kaboygarage.util.PasswordUtil;
 import kaboygarage.util.Validasi;
+import org.springframework.stereotype.Service;
+import org.springframework.beans.factory.annotation.Autowired;
 
 /**
  * Service autentikasi admin.
  */
+@Service
 public class AuthService {
 
-    private final AdminDao adminDao = new AdminDao();
+    @Autowired
+    private AdminRepository adminRepository;
 
     public Admin login(String username, String password) {
         String user = Validasi.wajibIsi(username, "Username");
         String pass = Validasi.wajibIsi(password, "Password");
-        Admin admin = adminDao.login(user, pass);
-        if (admin == null) {
-            throw new AplikasiException("Username atau password salah.");
+        
+        Admin admin = adminRepository.findByUsername(user);
+        if (admin == null || !admin.isAktif()) {
+            return null;
+        }
+        if (!PasswordUtil.cocok(pass, admin.getPasswordHash())) {
+            return null;
         }
         return admin;
     }
 }
+
 ```
 
-## src/kaboygarage/service/DashboardService.java
+## src/main/java/kaboygarage/service/DashboardService.java
 
-```java
+`$lang
 package kaboygarage.service;
 
-import kaboygarage.dao.PelangganDao;
-import kaboygarage.dao.PendaftaranServisDao;
-import kaboygarage.dao.PesananDao;
-import kaboygarage.dao.SparePartDao;
 import kaboygarage.dto.Statistik;
 import kaboygarage.model.PendaftaranServis;
 import kaboygarage.model.Pesanan;
 import kaboygarage.model.SparePart;
+import kaboygarage.repository.PelangganRepository;
+import kaboygarage.repository.PendaftaranServisRepository;
+import kaboygarage.repository.PesananRepository;
+import kaboygarage.repository.SparePartRepository;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.stereotype.Service;
 
 import java.util.List;
 
 /**
  * Service yang menyiapkan ringkasan data untuk dashboard.
  */
+@Service
 public class DashboardService {
 
-    private final SparePartDao sparePartDao = new SparePartDao();
-    private final PesananDao pesananDao = new PesananDao();
-    private final PendaftaranServisDao servisDao = new PendaftaranServisDao();
-    private final PelangganDao pelangganDao = new PelangganDao();
+    @Autowired
+    private SparePartRepository sparePartRepository;
+
+    @Autowired
+    private PesananRepository pesananRepository;
+
+    @Autowired
+    private PendaftaranServisRepository servisRepository;
+
+    @Autowired
+    private PelangganRepository pelangganRepository;
 
     public Statistik statistik() {
         return new Statistik(
-                sparePartDao.count(),
-                pesananDao.countAktif(),
-                servisDao.countAktif(),
-                pelangganDao.count(),
-                sparePartDao.countMenipis());
+                (int) sparePartRepository.count(),
+                (int) pesananRepository.countAktif(),
+                (int) servisRepository.countAktif(),
+                (int) pelangganRepository.count(),
+                (int) sparePartRepository.countMenipis());
     }
 
     public List<SparePart> stokMenipis() {
-        return sparePartDao.findMenipis();
+        return sparePartRepository.findMenipis();
     }
 
     public List<Pesanan> pesananTerbaru(int jumlah) {
-        List<Pesanan> semua = pesananDao.findAll();
-        if (semua.size() <= jumlah) {
-            return semua;
+        if (jumlah <= 0) {
+            return List.of();
         }
-        return semua.subList(0, jumlah);
+        return pesananRepository.findAllByOrderByTanggalDibuatDesc(
+                PageRequest.of(0, jumlah));
     }
 
     public List<PendaftaranServis> antreanTerbaru(int jumlah) {
-        List<PendaftaranServis> semua = servisDao.findAll();
-        if (semua.size() <= jumlah) {
-            return semua;
+        if (jumlah <= 0) {
+            return List.of();
         }
-        return semua.subList(0, jumlah);
+        return servisRepository.findAllByOrderByTanggalDiajukanDesc(
+                PageRequest.of(0, jumlah));
     }
 }
+
 ```
 
-## src/kaboygarage/service/PelangganService.java
+## src/main/java/kaboygarage/service/PelangganService.java
 
-```java
+`$lang
 package kaboygarage.service;
 
-import kaboygarage.dao.KendaraanDao;
-import kaboygarage.dao.PelangganDao;
 import kaboygarage.exception.AplikasiException;
 import kaboygarage.model.Kendaraan;
 import kaboygarage.model.Pelanggan;
+import kaboygarage.repository.KendaraanRepository;
+import kaboygarage.repository.PelangganRepository;
+import kaboygarage.repository.PendaftaranServisRepository;
+import kaboygarage.repository.PesananRepository;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
 /**
  * Service pengelolaan pelanggan dan kendaraannya.
  */
+@Service
 public class PelangganService {
 
-    private final PelangganDao pelangganDao = new PelangganDao();
-    private final KendaraanDao kendaraanDao = new KendaraanDao();
+    @Autowired
+    private PelangganRepository pelangganRepository;
+
+    @Autowired
+    private KendaraanRepository kendaraanRepository;
+
+    @Autowired
+    private PesananRepository pesananRepository;
+
+    @Autowired
+    private PendaftaranServisRepository servisRepository;
 
     public List<Pelanggan> semua() {
-        return pelangganDao.findAll();
+        return pelangganRepository.findAll();
     }
 
     public Pelanggan cari(Long id) {
-        return pelangganDao.findById(id);
+        return pelangganRepository.findById(id).orElse(null);
     }
 
+    @Transactional
     public void simpan(Pelanggan pelanggan) {
         if (pelanggan == null) {
             throw new AplikasiException("Data pelanggan tidak boleh kosong.");
         }
-        if (pelanggan.getId() == null) {
-            pelangganDao.insert(pelanggan);
-        } else {
-            pelangganDao.update(pelanggan);
-        }
+        pelangganRepository.save(pelanggan);
     }
 
+    /**
+     * Pelanggan hanya boleh dihapus jika sudah tidak punya kendaraan,
+     * pesanan, atau riwayat servis. Riwayat transaksi tidak boleh hilang
+     * hanya karena pelanggan dihapus.
+     */
+    @Transactional
     public void hapus(Long id) {
         if (id == null) {
             throw new AplikasiException("Pelanggan wajib dipilih.");
         }
-        pelangganDao.delete(id);
+        if (!pelangganRepository.existsById(id)) {
+            throw new AplikasiException("Pelanggan tidak ditemukan.");
+        }
+        if (kendaraanRepository.existsByPelangganId(id)
+                || pesananRepository.existsByPelangganId(id)
+                || servisRepository.existsByPelangganId(id)) {
+            throw new AplikasiException(
+                    "Pelanggan masih memiliki kendaraan, pesanan, atau riwayat servis. "
+                    + "Hapus/arsipkan data terkait terlebih dahulu.");
+        }
+        pelangganRepository.deleteById(id);
     }
 
     public List<Kendaraan> kendaraan(Long pelangganId) {
         if (pelangganId == null) {
             throw new AplikasiException("Pelanggan wajib dipilih.");
         }
-        return kendaraanDao.findByPelanggan(pelangganId);
+        return kendaraanRepository.findByPelangganId(pelangganId);
     }
 
     public List<Kendaraan> semuaKendaraan() {
-        return kendaraanDao.findAll();
+        return kendaraanRepository.findAll();
     }
 
+    @Transactional
     public void simpanKendaraan(Kendaraan kendaraan) {
         if (kendaraan == null) {
             throw new AplikasiException("Data kendaraan tidak boleh kosong.");
@@ -5337,38 +5400,40 @@ public class PelangganService {
         if (kendaraan.getPelanggan() == null || kendaraan.getPelanggan().getId() == null) {
             throw new AplikasiException("Pilih pelanggan pemilik kendaraan terlebih dahulu.");
         }
-        if (kendaraan.getId() == null) {
-            kendaraanDao.insert(kendaraan);
-        } else {
-            kendaraanDao.update(kendaraan);
-        }
+        kendaraanRepository.save(kendaraan);
     }
 
+    @Transactional
     public void hapusKendaraan(Long id) {
         if (id == null) {
             throw new AplikasiException("Kendaraan wajib dipilih.");
         }
-        kendaraanDao.delete(id);
+        if (!kendaraanRepository.existsById(id)) {
+            throw new AplikasiException("Kendaraan tidak ditemukan.");
+        }
+        if (servisRepository.existsByKendaraanId(id)) {
+            throw new AplikasiException(
+                    "Kendaraan masih memiliki riwayat servis sehingga tidak bisa dihapus.");
+        }
+        kendaraanRepository.deleteById(id);
     }
 
     public int totalPelanggan() {
-        return pelangganDao.count();
+        return (int) pelangganRepository.count();
     }
 
     public int totalKendaraan() {
-        return kendaraanDao.count();
+        return (int) kendaraanRepository.count();
     }
 }
+
 ```
 
-## src/kaboygarage/service/PesananService.java
+## src/main/java/kaboygarage/service/PesananService.java
 
-```java
+`$lang
 package kaboygarage.service;
 
-import kaboygarage.dao.PesananDao;
-import kaboygarage.dao.SparePartDao;
-import kaboygarage.db.Database;
 import kaboygarage.dto.ItemPesanan;
 import kaboygarage.exception.AplikasiException;
 import kaboygarage.exception.StokTidakCukupException;
@@ -5377,24 +5442,31 @@ import kaboygarage.model.Pelanggan;
 import kaboygarage.model.Pesanan;
 import kaboygarage.model.SparePart;
 import kaboygarage.model.StatusPesanan;
+import kaboygarage.repository.PesananRepository;
+import kaboygarage.repository.SparePartRepository;
 import kaboygarage.util.KodeGenerator;
 import kaboygarage.util.Validasi;
 
-import java.util.ArrayList;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
 import java.util.List;
 
 /**
  * Service pembuatan pesanan dan perubahan statusnya.
- *
- * <p>Pembuatan pesanan dan pengurangan stok dijalankan dalam satu transaksi
- * database (atomic), sehingga tidak ada pesanan yang tersimpan tanpa stok
- * yang benar.</p>
  */
+@Service
 public class PesananService {
 
-    private final PesananDao pesananDao = new PesananDao();
-    private final SparePartDao sparePartDao = new SparePartDao();
+    @Autowired
+    private PesananRepository pesananRepository;
 
+    @Autowired
+    private SparePartRepository sparePartRepository;
+
+    @Transactional
     public Pesanan buatPesanan(Pelanggan pelanggan, List<ItemPesanan> items, String catatan) {
         Validasi.wajibAda(pelanggan, "Pelanggan");
         if (items == null || items.isEmpty()) {
@@ -5406,69 +5478,59 @@ public class PesananService {
             if (item.getSparePart() == null || item.getSparePart().getId() == null) {
                 throw new AplikasiException("Spare part pesanan tidak valid.");
             }
-            SparePart terkini = sparePartDao.findById(item.getSparePart().getId());
-            if (terkini == null) {
-                throw new AplikasiException("Spare part sudah tidak tersedia di katalog.");
+            SparePart terkini = sparePartRepository.findByIdForUpdate(item.getSparePart().getId())
+                    .orElseThrow(() -> new AplikasiException("Spare part sudah tidak tersedia di katalog."));
+            
+            if (terkini.getStok() < item.getJumlah()) {
+                throw new StokTidakCukupException(terkini.getNama(), terkini.getStok(), item.getJumlah());
             }
+            
             pesanan.tambahDetail(terkini, item.getJumlah());
         }
         pesanan.setCatatan(catatan == null ? null : catatan.trim());
 
-        return Database.inTransaction(connection -> {
-            for (DetailPesanan detail : pesanan.getDetail()) {
-                boolean cukup = sparePartDao.kurangiStok(
-                        connection, detail.getSparePart().getId(), detail.getJumlah());
-                if (!cukup) {
-                    SparePart cek = sparePartDao.findById(detail.getSparePart().getId());
-                    int stok = cek == null ? 0 : cek.getStok();
-                    throw new StokTidakCukupException(
-                            detail.getSparePart().getNama(), stok, detail.getJumlah());
-                }
-            }
-            pesananDao.insert(connection, pesanan);
-            return pesanan;
-        });
+        // Kurangi stok
+        for (DetailPesanan detail : pesanan.getDetail()) {
+            SparePart sp = detail.getSparePart();
+            sp.kurangiStok(detail.getJumlah());
+            sparePartRepository.save(sp);
+        }
+
+        return pesananRepository.save(pesanan);
     }
 
     public List<Pesanan> semua() {
-        return pesananDao.findAll();
+        return pesananRepository.findAll();
     }
 
     public Pesanan cari(Long id) {
-        return pesananDao.findById(id);
+        return pesananRepository.findById(id).orElse(null);
     }
 
     public List<Pesanan> terbaru(int jumlah) {
-        List<Pesanan> semua = pesananDao.findAll();
-        if (semua.size() <= jumlah) {
-            return semua;
+        if (jumlah <= 0) {
+            return List.of();
         }
-        return new ArrayList<>(semua.subList(0, jumlah));
+        return pesananRepository.findAllByOrderByTanggalDibuatDesc(
+                PageRequest.of(0, jumlah));
     }
 
-    /**
-     * Mengubah status pesanan. Bila pesanan dibatalkan, stok dikembalikan.
-     */
+    @Transactional
     public Pesanan ubahStatus(Long id, StatusPesanan statusBaru) {
-        Pesanan pesanan = pesananDao.findById(id);
-        if (pesanan == null) {
-            throw new AplikasiException("Pesanan tidak ditemukan.");
-        }
+        Pesanan pesanan = pesananRepository.findById(id)
+                .orElseThrow(() -> new AplikasiException("Pesanan tidak ditemukan."));
         pesanan.ubahStatus(statusBaru);
 
         if (statusBaru == StatusPesanan.DIBATALKAN) {
-            Database.inTransaction(connection -> {
-                for (DetailPesanan detail : pesanan.getDetail()) {
-                    sparePartDao.tambahStok(
-                            connection, detail.getSparePart().getId(), detail.getJumlah());
-                }
-                pesananDao.updateStatus(connection, id, statusBaru);
-                return null;
-            });
-        } else {
-            pesananDao.updateStatus(id, statusBaru);
+            // Kembalikan stok
+            for (DetailPesanan detail : pesanan.getDetail()) {
+                SparePart sp = detail.getSparePart();
+                sp.tambahStok(detail.getJumlah());
+                sparePartRepository.save(sp);
+            }
         }
-        return pesanan;
+
+        return pesananRepository.save(pesanan);
     }
 
     public Pesanan batalkan(Long id) {
@@ -5476,43 +5538,51 @@ public class PesananService {
     }
 
     public int totalAktif() {
-        return pesananDao.countAktif();
+        return (int) pesananRepository.countAktif();
     }
 }
+
+
 ```
 
-## src/kaboygarage/service/SparePartService.java
+## src/main/java/kaboygarage/service/SparePartService.java
 
-```java
+`$lang
 package kaboygarage.service;
 
-import kaboygarage.dao.SparePartDao;
-import kaboygarage.db.DataAccessException;
 import kaboygarage.exception.AplikasiException;
 import kaboygarage.model.SparePart;
+import kaboygarage.repository.SparePartRepository;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.stereotype.Service;
 
 import java.util.List;
 
 /**
  * Service pengelolaan katalog spare part.
  */
+@Service
 public class SparePartService {
 
-    private final SparePartDao sparePartDao = new SparePartDao();
+    @Autowired
+    private SparePartRepository sparePartRepository;
 
     public List<SparePart> semua() {
-        return sparePartDao.findAll();
+        return sparePartRepository.findAll();
     }
 
     public List<SparePart> cari(String keyword) {
         if (keyword == null || keyword.trim().isEmpty()) {
-            return sparePartDao.findAll();
+            return sparePartRepository.findAll();
         }
-        return sparePartDao.findByKeyword(keyword.trim());
+        String pola = "%" + keyword.trim() + "%";
+        return sparePartRepository.findByKeyword(pola);
     }
 
     public SparePart cari(Long id) {
-        return sparePartDao.findById(id);
+        return sparePartRepository.findById(id).orElse(null);
     }
 
     public void simpan(SparePart sparePart) {
@@ -5520,12 +5590,8 @@ public class SparePartService {
             throw new AplikasiException("Data spare part tidak boleh kosong.");
         }
         try {
-            if (sparePart.getId() == null) {
-                sparePartDao.insert(sparePart);
-            } else {
-                sparePartDao.update(sparePart);
-            }
-        } catch (DataAccessException e) {
+            sparePartRepository.save(sparePart);
+        } catch (DataIntegrityViolationException e) {
             if (e.getMessage() != null && e.getMessage().contains("Duplicate entry")) {
                 throw new AplikasiException("Kode spare part sudah dipakai. Gunakan kode lain.");
             }
@@ -5534,69 +5600,83 @@ public class SparePartService {
     }
 
     public void hapus(Long id) {
-        ValidasiId.wajib(id, "Spare part");
-        sparePartDao.delete(id);
-    }
-
-    public String kodeBerikutnya() {
-        return sparePartDao.nextKode();
+        if (id == null) {
+            throw new AplikasiException("Spare part wajib dipilih.");
+        }
+        sparePartRepository.deleteById(id);
     }
 
     public List<SparePart> stokMenipis() {
-        return sparePartDao.findMenipis();
+        return sparePartRepository.findMenipis();
     }
 
     public int total() {
-        return sparePartDao.count();
+        return (int) sparePartRepository.count();
     }
 
     public int totalStokMenipis() {
-        return sparePartDao.countMenipis();
+        return (int) sparePartRepository.countMenipis();
     }
 
-    /**
-     * Validasi id sederhana agar pesan error konsisten.
-     */
-    private static final class ValidasiId {
-
-        private ValidasiId() {
-        }
-
-        static void wajib(Long id, String nama) {
-            if (id == null) {
-                throw new AplikasiException(nama + " wajib dipilih.");
+    public String kodeBerikutnya() {
+        List<SparePart> semua = sparePartRepository.findAll();
+        int maxNum = 0;
+        for (SparePart sp : semua) {
+            if (sp.getKode() == null) {
+                continue;
+            }
+            // Mendukung format lama SP-001 maupun SP001.
+            String angka = sp.getKode().toUpperCase().replace("-", "");
+            if (angka.startsWith("SP")) {
+                try {
+                    int num = Integer.parseInt(angka.substring(2));
+                    if (num > maxNum) {
+                        maxNum = num;
+                    }
+                } catch (NumberFormatException ignored) {
+                    // kode dengan format lain dilewati
+                }
             }
         }
+        return String.format("SP-%03d", maxNum + 1);
     }
 }
+
 ```
 
-## src/kaboygarage/service/WaitingListService.java
+## src/main/java/kaboygarage/service/WaitingListService.java
 
-```java
+`$lang
 package kaboygarage.service;
 
-import kaboygarage.dao.PendaftaranServisDao;
 import kaboygarage.exception.AplikasiException;
 import kaboygarage.model.JenisServis;
 import kaboygarage.model.Kendaraan;
 import kaboygarage.model.Pelanggan;
 import kaboygarage.model.PendaftaranServis;
 import kaboygarage.model.StatusServis;
+import kaboygarage.repository.PendaftaranServisRepository;
 import kaboygarage.util.KodeGenerator;
 import kaboygarage.util.Validasi;
 
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
 import java.time.LocalDateTime;
-import java.util.ArrayList;
 import java.util.List;
 
 /**
  * Service pendaftaran servis (waiting list) dan penjadwalannya.
  */
+@Service
 public class WaitingListService {
 
-    private final PendaftaranServisDao servisDao = new PendaftaranServisDao();
+    @Autowired
+    private PendaftaranServisRepository servisRepository;
 
+    @Transactional
     public PendaftaranServis daftar(Pelanggan pelanggan, Kendaraan kendaraan,
                                     JenisServis jenisServis, String keluhan) {
         Validasi.wajibAda(pelanggan, "Pelanggan");
@@ -5611,49 +5691,45 @@ public class WaitingListService {
         }
 
         LocalDateTime sekarang = LocalDateTime.now();
-        int nomor = servisDao.nextNomorAntrean();
+        LocalDateTime awalHari = sekarang.toLocalDate().atStartOfDay();
+        LocalDateTime akhirHari = awalHari.plusDays(1);
+        int nomor = servisRepository.maxNomorAntreanByTanggal(awalHari, akhirHari) + 1;
         PendaftaranServis pendaftaran = new PendaftaranServis(
                 KodeGenerator.kodeAntreanServis(sekarang, nomor),
                 nomor, pelanggan, kendaraan, jenisServis, keluhan);
-        servisDao.insert(pendaftaran);
-        return pendaftaran;
+        return servisRepository.save(pendaftaran);
     }
 
     public List<PendaftaranServis> semua() {
-        return servisDao.findAll();
+        return servisRepository.findAll();
     }
 
     public PendaftaranServis cari(Long id) {
-        return servisDao.findById(id);
+        return servisRepository.findById(id).orElse(null);
     }
 
     public List<PendaftaranServis> terbaru(int jumlah) {
-        List<PendaftaranServis> semua = servisDao.findAll();
-        if (semua.size() <= jumlah) {
-            return semua;
+        if (jumlah <= 0) {
+            return List.of();
         }
-        return new ArrayList<>(semua.subList(0, jumlah));
+        return servisRepository.findAllByOrderByTanggalDiajukanDesc(
+                PageRequest.of(0, jumlah));
     }
 
+    @Transactional
     public PendaftaranServis jadwalkan(Long id, LocalDateTime jadwal) {
-        PendaftaranServis pendaftaran = servisDao.findById(id);
-        if (pendaftaran == null) {
-            throw new AplikasiException("Pendaftaran servis tidak ditemukan.");
-        }
+        PendaftaranServis pendaftaran = servisRepository.findById(id)
+                .orElseThrow(() -> new AplikasiException("Pendaftaran servis tidak ditemukan."));
         pendaftaran.jadwalkan(jadwal);
-        servisDao.updateJadwal(id, jadwal, pendaftaran.getStatus(),
-                pendaftaran.getCatatanAdmin());
-        return pendaftaran;
+        return servisRepository.save(pendaftaran);
     }
 
+    @Transactional
     public PendaftaranServis ubahStatus(Long id, StatusServis statusBaru) {
-        PendaftaranServis pendaftaran = servisDao.findById(id);
-        if (pendaftaran == null) {
-            throw new AplikasiException("Pendaftaran servis tidak ditemukan.");
-        }
+        PendaftaranServis pendaftaran = servisRepository.findById(id)
+                .orElseThrow(() -> new AplikasiException("Pendaftaran servis tidak ditemukan."));
         pendaftaran.ubahStatus(statusBaru);
-        servisDao.updateStatus(id, statusBaru);
-        return pendaftaran;
+        return servisRepository.save(pendaftaran);
     }
 
     public PendaftaranServis batalkan(Long id) {
@@ -5661,79 +5737,97 @@ public class WaitingListService {
     }
 
     public int totalAktif() {
-        return servisDao.countAktif();
+        return (int) servisRepository.countAktif();
     }
 }
+
 ```
 
-## src/kaboygarage/tools/GuiSmokeTest.java
+## src/main/java/kaboygarage/tools/GuiSmokeTest.java
 
-```java
+`$lang
 package kaboygarage.tools;
 
-import kaboygarage.gui.DashboardPanel;
+import kaboygarage.ApplicationContextHolder;
+import kaboygarage.KaboyGarageApplication;
 import kaboygarage.gui.LoginFrame;
 import kaboygarage.gui.MainFrame;
-import kaboygarage.gui.PelangganPanel;
-import kaboygarage.gui.PesananPanel;
-import kaboygarage.gui.SparePartPanel;
-import kaboygarage.gui.Theme;
-import kaboygarage.gui.WaitingListPanel;
 import kaboygarage.model.Admin;
 import kaboygarage.service.AuthService;
-import kaboygarage.service.DashboardService;
-import kaboygarage.service.PelangganService;
-import kaboygarage.service.PesananService;
-import kaboygarage.service.SparePartService;
-import kaboygarage.service.WaitingListService;
+
+import org.springframework.boot.WebApplicationType;
+import org.springframework.boot.builder.SpringApplicationBuilder;
+import org.springframework.context.ConfigurableApplicationContext;
 
 import javax.swing.SwingUtilities;
+import java.awt.GraphicsEnvironment;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * Menguji inisialisasi seluruh jendela GUI dan pembacaan data dari database.
+ * Uji inisialisasi seluruh frame/panel Swing dengan bean Spring.
+ * Jalankan dengan:
+ * mvn exec:java -Dexec.mainClass=kaboygarage.tools.GuiSmokeTest
  */
 public final class GuiSmokeTest {
 
     private GuiSmokeTest() {
     }
 
-    public static void main(String[] args) throws Exception {
-        Theme.install();
-        Admin admin = new AuthService().login("admin", "admin123");
-        if (admin == null) {
-            throw new IllegalStateException("Login admin gagal.");
+    public static void main(String[] args) {
+        if (GraphicsEnvironment.isHeadless()) {
+            System.out.println("[SKIP] Environment headless, GUI smoke test tidak dijalankan.");
+            return;
         }
 
-        SwingUtilities.invokeAndWait(() -> {
-            LoginFrame loginFrame = new LoginFrame();
-            loginFrame.dispose();
+        ConfigurableApplicationContext context = new SpringApplicationBuilder(KaboyGarageApplication.class)
+                .web(WebApplicationType.NONE)
+                .headless(false)
+                .run(args);
+        ApplicationContextHolder.setApplicationContext(context);
 
-            MainFrame mainFrame = new MainFrame(admin);
-            mainFrame.dispose();
+        AtomicReference<Throwable> error = new AtomicReference<>();
+        try {
+            Admin admin = context.getBean(AuthService.class).login("admin", "admin123");
+            if (admin == null) {
+                throw new IllegalStateException("Login admin gagal. Pastikan database sudah di-seed.");
+            }
 
-            new DashboardPanel(new DashboardService()).refreshData();
-            new SparePartPanel(new SparePartService()).refreshData();
-            new PelangganPanel(new PelangganService()).refreshData();
-            new PesananPanel(new PesananService(), new PelangganService(),
-                    new SparePartService()).refreshData();
-            new WaitingListPanel(new WaitingListService(),
-                    new PelangganService()).refreshData();
-        });
+            SwingUtilities.invokeAndWait(() -> {
+                try {
+                    LoginFrame login = new LoginFrame(context);
+                    login.dispose();
 
-        System.out.println("GUI SMOKE TEST LULUS.");
+                    MainFrame main = new MainFrame(admin);
+                    main.dispose();
+                } catch (Throwable ex) {
+                    error.set(ex);
+                }
+            });
+
+            if (error.get() != null) {
+                throw new IllegalStateException("GUI gagal diinisialisasi", error.get());
+            }
+            System.out.println("SEMUA GUI SMOKE TEST LULUS.");
+        } catch (Throwable ex) {
+            System.out.println("GUI SMOKE TEST GAGAL: " + ex.getMessage());
+            ex.printStackTrace(System.out);
+            System.exit(1);
+        } finally {
+            context.close();
+        }
     }
 }
+
 ```
 
-## src/kaboygarage/tools/SmokeTest.java
+## src/main/java/kaboygarage/tools/SmokeTest.java
 
-```java
+`$lang
 package kaboygarage.tools;
 
-import kaboygarage.db.Database;
+import kaboygarage.KaboyGarageApplication;
 import kaboygarage.dto.ItemPesanan;
 import kaboygarage.dto.Statistik;
-import kaboygarage.exception.AplikasiException;
 import kaboygarage.exception.StokTidakCukupException;
 import kaboygarage.model.Admin;
 import kaboygarage.model.JenisServis;
@@ -5751,6 +5845,11 @@ import kaboygarage.service.PesananService;
 import kaboygarage.service.SparePartService;
 import kaboygarage.service.WaitingListService;
 
+import org.springframework.boot.WebApplicationType;
+import org.springframework.boot.builder.SpringApplicationBuilder;
+import org.springframework.context.ConfigurableApplicationContext;
+
+import javax.sql.DataSource;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.time.LocalDateTime;
@@ -5760,7 +5859,7 @@ import java.util.List;
 
 /**
  * Smoke test database + service. Jalankan dengan:
- * java -cp "build\classes;lib\mysql-connector-j-8.3.0.jar" kaboygarage.tools.SmokeTest
+ * mvn exec:java -Dexec.mainClass=kaboygarage.tools.SmokeTest
  */
 public final class SmokeTest {
 
@@ -5768,25 +5867,33 @@ public final class SmokeTest {
     }
 
     public static void main(String[] args) {
+        ConfigurableApplicationContext context = new SpringApplicationBuilder(KaboyGarageApplication.class)
+                .web(WebApplicationType.NONE)
+                .headless(true)
+                .run(args);
+
+        DataSource dataSource = context.getBean(DataSource.class);
         Long pelangganId = null;
         boolean gagal = false;
 
         try {
-            System.out.println("Database : " + Database.testConnection());
+            try (Connection connection = dataSource.getConnection()) {
+                System.out.println("Database : "
+                        + connection.getMetaData().getDatabaseProductName() + " "
+                        + connection.getMetaData().getDatabaseProductVersion());
+            }
 
-            AuthService authService = new AuthService();
+            AuthService authService = context.getBean(AuthService.class);
             Admin admin = authService.login("admin", "admin123");
             cek(admin != null, "login admin / admin123");
             cek("Admin".equals(admin.getPeran()), "polymorphism Admin.getPeran()");
 
-            try {
-                authService.login("admin", "password-salah");
-                cek(false, "login password salah ditolak");
-            } catch (AplikasiException e) {
-                cek(true, "login password salah ditolak");
-            }
+            // AuthService sengaja mengembalikan null (bukan exception) untuk
+            // kredensial salah; GUI yang menerjemahkan ke pesan error.
+            cek(authService.login("admin", "password-salah") == null,
+                    "login password salah ditolak");
 
-            SparePartService sparePartService = new SparePartService();
+            SparePartService sparePartService = context.getBean(SparePartService.class);
             List<SparePart> katalog = sparePartService.semua();
             cek(katalog.size() >= 5, "katalog spare part terbaca (" + katalog.size() + ")");
             SparePart part1 = katalog.get(0);
@@ -5796,7 +5903,7 @@ public final class SmokeTest {
             String suffix = String.valueOf(System.currentTimeMillis());
             suffix = suffix.substring(Math.max(0, suffix.length() - 8));
 
-            PelangganService pelangganService = new PelangganService();
+            PelangganService pelangganService = context.getBean(PelangganService.class);
             Pelanggan pelanggan = new Pelanggan(
                     "Pelanggan Uji " + suffix, "0812" + suffix,
                     "uji" + suffix + "@example.com", "Jl. Pengujian No. 1");
@@ -5813,7 +5920,7 @@ public final class SmokeTest {
             cek(pelangganService.kendaraan(pelangganId).size() == 1,
                     "relasi pelanggan - kendaraan");
 
-            PesananService pesananService = new PesananService();
+            PesananService pesananService = context.getBean(PesananService.class);
             List<ItemPesanan> items = new ArrayList<>();
             items.add(new ItemPesanan(part1, 2));
             items.add(new ItemPesanan(part2, 1));
@@ -5857,7 +5964,7 @@ public final class SmokeTest {
             cek(pesananService.cari(pesananBatal.getId()).getStatus()
                     == StatusPesanan.DIBATALKAN, "status pesanan DIBATALKAN");
 
-            WaitingListService waitingListService = new WaitingListService();
+            WaitingListService waitingListService = context.getBean(WaitingListService.class);
             PendaftaranServis servis = waitingListService.daftar(
                     pelanggan, kendaraan, JenisServis.SERVIS_RINGAN,
                     "Keluhan uji integrasi waiting list");
@@ -5876,7 +5983,7 @@ public final class SmokeTest {
             cek(waitingListService.cari(servis.getId()).getStatus()
                     == StatusServis.SELESAI, "status servis DIKERJAKAN -> SELESAI");
 
-            Statistik statistik = new DashboardService().statistik();
+            Statistik statistik = context.getBean(DashboardService.class).statistik();
             cek(statistik.getTotalSparePart() >= 5, "statistik dashboard terbaca");
             System.out.println("           spare part=" + statistik.getTotalSparePart()
                     + ", pesanan aktif=" + statistik.getPesananAktif()
@@ -5891,7 +5998,8 @@ public final class SmokeTest {
             ex.printStackTrace(System.out);
             gagal = true;
         } finally {
-            bersihkan(pelangganId);
+            bersihkan(dataSource, pelangganId);
+            context.close();
         }
         if (gagal) {
             System.exit(1);
@@ -5908,13 +6016,13 @@ public final class SmokeTest {
     /**
      * Menghapus data uji dan mengembalikan stok pesanan yang belum dibatalkan.
      */
-    private static void bersihkan(Long pelangganId) {
+    private static void bersihkan(DataSource dataSource, Long pelangganId) {
         if (pelangganId == null) {
             return;
         }
         System.out.println();
         System.out.println("Membersihkan data uji...");
-        try (Connection connection = Database.getConnection()) {
+        try (Connection connection = dataSource.getConnection()) {
             String restore = "UPDATE spare_part sp JOIN ("
                     + "SELECT d.spare_part_id, SUM(d.jumlah) AS qty "
                     + "FROM detail_pesanan d JOIN pesanan p ON p.id = d.pesanan_id "
@@ -5943,11 +6051,12 @@ public final class SmokeTest {
         }
     }
 }
+
 ```
 
-## src/kaboygarage/util/KodeGenerator.java
+## src/main/java/kaboygarage/util/KodeGenerator.java
 
-```java
+`$lang
 package kaboygarage.util;
 
 import java.time.LocalDateTime;
@@ -5983,11 +6092,12 @@ public final class KodeGenerator {
         return String.format("%04d", ThreadLocalRandom.current().nextInt(10000));
     }
 }
+
 ```
 
-## src/kaboygarage/util/PasswordUtil.java
+## src/main/java/kaboygarage/util/PasswordUtil.java
 
-```java
+`$lang
 package kaboygarage.util;
 
 import java.nio.charset.StandardCharsets;
@@ -6026,11 +6136,260 @@ public final class PasswordUtil {
         return hash(passwordAsli).equalsIgnoreCase(passwordTersimpan);
     }
 }
+
 ```
 
-## src/kaboygarage/util/Validasi.java
+## src/main/java/kaboygarage/util/ReportGenerator.java
 
-```java
+`$lang
+package kaboygarage.util;
+
+import net.sf.jasperreports.engine.*;
+import net.sf.jasperreports.view.JasperViewer;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Component;
+
+import javax.sql.DataSource;
+import java.io.File;
+import java.io.InputStream;
+import java.sql.Connection;
+import java.util.HashMap;
+import java.util.Map;
+
+@Component
+public class ReportGenerator {
+
+    @Autowired
+    private DataSource dataSource;
+
+    /** Fallback saat desain dibuka dari folder project (mis. Jaspersoft Studio). */
+    private static final String REPORTS_DIR = "Reports/";
+
+    public void generatePelangganReport() throws Exception {
+        generateReport("PelangganReport.jrxml", "Laporan Pelanggan");
+    }
+
+    public void generatePesananReport() throws Exception {
+        generateReport("PesananReport.jrxml", "Laporan Pesanan");
+    }
+
+    public void generateSparepartReport() throws Exception {
+        generateReport("SparepartReport.jrxml", "Laporan Spare Part");
+    }
+
+    /**
+     * Menampilkan ketiga laporan dalam satu JasperViewer.
+     */
+    public void generateGabunganReport() throws Exception {
+        JasperPrint gabungan = buatGabungan();
+        JasperViewer.viewReport(gabungan, false);
+    }
+
+    /**
+     * Mengekspor ketiga laporan menjadi satu file PDF.
+     */
+    public void generateGabunganReportPDF(String outputPath) throws Exception {
+        JasperPrint gabungan = buatGabungan();
+        JasperExportManager.exportReportToPdfFile(gabungan, outputPath);
+    }
+
+    /**
+     * Menghasilkan PDF gabungan sebagai byte array untuk endpoint web.
+     */
+    public byte[] generateGabunganReportPdfBytes() throws Exception {
+        JasperPrint gabungan = buatGabungan();
+        return JasperExportManager.exportReportToPdf(gabungan);
+    }
+
+    private JasperPrint buatGabungan() throws Exception {
+        String[] fileLaporan = {
+            "PelangganReport.jrxml",
+            "PesananReport.jrxml",
+            "SparepartReport.jrxml"
+        };
+        String[] judulLaporan = {
+            "Laporan Pelanggan",
+            "Laporan Pesanan",
+            "Laporan Spare Part"
+        };
+
+        try (Connection connection = dataSource.getConnection()) {
+            JasperPrint gabungan = null;
+
+            for (int i = 0; i < fileLaporan.length; i++) {
+                JasperReport report = compileReport(fileLaporan[i]);
+                Map<String, Object> parameters = new HashMap<>();
+                parameters.put("ReportTitle", judulLaporan[i]);
+
+                JasperPrint print = JasperFillManager.fillReport(
+                        report, parameters, connection);
+
+                if (gabungan == null) {
+                    gabungan = new JasperPrint();
+                    gabungan.copyFrom(print);
+                } else {
+                    for (JRStyle style : print.getStyles()) {
+                        gabungan.addStyle(style, true);
+                    }
+                    for (JRPrintPage page : print.getPages()) {
+                        gabungan.addPage(page);
+                    }
+                }
+            }
+
+            if (gabungan == null) {
+                throw new JRException("Tidak ada laporan yang bisa dibuat.");
+            }
+            gabungan.setName("Laporan Gabungan Kaboy Garage");
+            return gabungan;
+        }
+    }
+
+    public void generatePelangganReportPDF(String outputPath) throws Exception {
+        generateReportPDF("PelangganReport.jrxml", outputPath);
+    }
+
+    public void generatePesananReportPDF(String outputPath) throws Exception {
+        generateReportPDF("PesananReport.jrxml", outputPath);
+    }
+
+    public void generateSparepartReportPDF(String outputPath) throws Exception {
+        generateReportPDF("SparepartReport.jrxml", outputPath);
+    }
+
+    private void generateReport(String fileName, String reportTitle) throws Exception {
+        try (Connection connection = dataSource.getConnection()) {
+            JasperReport jasperReport = compileReport(fileName);
+            Map<String, Object> parameters = new HashMap<>();
+            parameters.put("ReportTitle", reportTitle);
+
+            JasperPrint jasperPrint = JasperFillManager.fillReport(
+                    jasperReport, parameters, connection);
+            JasperViewer.viewReport(jasperPrint, false);
+        }
+    }
+
+    private void generateReportPDF(String fileName, String outputPath) throws Exception {
+        try (Connection connection = dataSource.getConnection()) {
+            JasperReport jasperReport = compileReport(fileName);
+            JasperPrint jasperPrint = JasperFillManager.fillReport(
+                    jasperReport, new HashMap<>(), connection);
+            JasperExportManager.exportReportToPdfFile(jasperPrint, outputPath);
+        }
+    }
+
+    /**
+     * Prioritas: resource di dalam JAR (classpath:/reports/...), lalu file
+     * Reports/ di folder project agar tetap nyaman saat diedit dari Studio.
+     */
+    private JasperReport compileReport(String fileName) throws Exception {
+        try (InputStream input = getClass().getResourceAsStream("/reports/" + fileName)) {
+            if (input != null) {
+                return JasperCompileManager.compileReport(input);
+            }
+        }
+
+        File file = new File(REPORTS_DIR + fileName);
+        if (file.isFile()) {
+            return JasperCompileManager.compileReport(file.getAbsolutePath());
+        }
+
+        throw new JRException("File laporan tidak ditemukan: " + fileName
+                + " (classpath:/reports/ atau " + file.getAbsolutePath() + ")");
+    }
+}
+
+```
+
+## src/main/java/kaboygarage/util/StudioConnector.java
+
+`$lang
+package kaboygarage.util;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.Reader;
+import java.nio.charset.StandardCharsets;
+import java.util.Properties;
+
+/**
+ * Jembatan antara aplikasi NetBeans dan Jaspersoft Studio.
+ *
+ * <p>Kedua aplikasi memakai file .jrxml yang SAMA di folder {@code Reports/}.
+ * Class ini membuka file desain tersebut langsung di Jaspersoft Studio,
+ * sehingga hasil edit di Studio langsung dipakai aplikasi Swing saat dijalankan.</p>
+ */
+public final class StudioConnector {
+
+    private static final String DEFAULT_STUDIO =
+            "C:/Program Files/Jaspersoft/Jaspersoft Studio-6.21.2/Jaspersoft Studio.exe";
+    private static final String REPORTS_DIR = "Reports/";
+
+    private StudioConnector() {
+    }
+
+    /**
+     * Path executable Jaspersoft Studio.
+     * Urutan prioritas: system property {@code kaboy.studio.path},
+     * file studio.properties di root project, lalu path default instalasi.
+     */
+    public static String getStudioPath() {
+        Properties props = new Properties();
+        props.setProperty("studio.path", DEFAULT_STUDIO);
+
+        File file = new File("studio.properties");
+        if (file.isFile()) {
+            try (Reader reader = new InputStreamReader(
+                    new FileInputStream(file), StandardCharsets.UTF_8)) {
+                props.load(reader);
+            } catch (IOException e) {
+                System.err.println("Gagal membaca studio.properties: " + e.getMessage());
+            }
+        } else {
+            try (InputStream input = StudioConnector.class.getResourceAsStream("/studio.properties")) {
+                if (input != null) {
+                    try (Reader reader = new InputStreamReader(input, StandardCharsets.UTF_8)) {
+                        props.load(reader);
+                    }
+                }
+            } catch (IOException e) {
+                System.err.println("Gagal membaca studio.properties dari classpath: " + e.getMessage());
+            }
+        }
+        return System.getProperty("kaboy.studio.path", props.getProperty("studio.path"));
+    }
+
+    /**
+     * Membuka file .jrxml di Jaspersoft Studio.
+     *
+     * @param namaFile nama file, mis. PelangganReport.jrxml
+     */
+    public static void bukaDiStudio(String namaFile) throws IOException {
+        File studio = new File(getStudioPath());
+        if (!studio.isFile()) {
+            throw new IllegalStateException(
+                    "Jaspersoft Studio tidak ditemukan di: " + studio.getAbsolutePath()
+                            + "\nUbah studio.path di studio.properties.");
+        }
+
+        File laporan = new File(REPORTS_DIR, namaFile);
+        if (!laporan.isFile()) {
+            throw new IllegalStateException(
+                    "File laporan tidak ditemukan: " + laporan.getAbsolutePath());
+        }
+
+        new ProcessBuilder(studio.getAbsolutePath(), laporan.getAbsolutePath()).start();
+    }
+}
+
+```
+
+## src/main/java/kaboygarage/util/Validasi.java
+
+`$lang
 package kaboygarage.util;
 
 import kaboygarage.exception.AplikasiException;
@@ -6074,8 +6433,29 @@ public final class Validasi {
     }
 
     public static BigDecimal parseHarga(String teks) {
-        String bersih = wajibIsi(teks, "Harga").replace("Rp", "")
-                .replace(" ", "").replace(".", "").replace(",", ".");
+        String bersih = wajibIsi(teks, "Harga")
+                .replaceAll("(?i)rp", "")
+                .replace(" ", "");
+
+        // Normalisasi pemisah ribuan/desimal:
+        // 48.000       -> 48000
+        // 48.000,50    -> 48000.50
+        // 48000,50     -> 48000.50
+        // 48000.50     -> 48000.50
+        if (bersih.contains(",") && bersih.contains(".")) {
+            bersih = bersih.replace(".", "").replace(",", ".");
+        } else if (bersih.contains(",")) {
+            bersih = bersih.replace(",", ".");
+        } else if (bersih.chars().filter(c -> c == '.').count() > 1) {
+            bersih = bersih.replace(".", "");
+        } else if (bersih.contains(".")) {
+            int titik = bersih.lastIndexOf('.');
+            int digitDiBelakang = bersih.length() - titik - 1;
+            if (digitDiBelakang == 3) {
+                bersih = bersih.replace(".", "");
+            }
+        }
+
         try {
             BigDecimal nilai = new BigDecimal(bersih);
             if (nilai.signum() <= 0) {
@@ -6083,7 +6463,7 @@ public final class Validasi {
             }
             return nilai;
         } catch (NumberFormatException e) {
-            throw new AplikasiException("Harga harus berupa angka, contoh: 48000.");
+            throw new AplikasiException("Harga harus berupa angka, contoh: 48000 atau 48.000,50.");
         }
     }
 
@@ -6104,341 +6484,604 @@ public final class Validasi {
         return tahun;
     }
 }
+
 ```
 
----
-
-# Lampiran: Script Database
-
-## database/kaboy_garage.sql
-
-```sql
--- =========================================================
---  Database  : kaboy_garage
---  Aplikasi  : Kaboy Garage (Desktop Swing)
---  Login     : admin / admin123
--- =========================================================
-
-CREATE DATABASE IF NOT EXISTS kaboy_garage
-    CHARACTER SET utf8mb4
-    COLLATE utf8mb4_unicode_ci;
-
-USE kaboy_garage;
-
--- ---------------------------------------------------------
--- Admin
--- ---------------------------------------------------------
-CREATE TABLE IF NOT EXISTS admin (
-    id            BIGINT       NOT NULL AUTO_INCREMENT,
-    nama          VARCHAR(100) NOT NULL,
-    no_hp         VARCHAR(20)  NOT NULL,
-    username      VARCHAR(50)  NOT NULL,
-    password_hash VARCHAR(64)  NOT NULL,
-    aktif         BIT(1)       NOT NULL DEFAULT b'1',
-    PRIMARY KEY (id),
-    UNIQUE KEY uk_admin_username (username)
-) ENGINE = InnoDB;
-
--- ---------------------------------------------------------
--- Pelanggan (tanpa akun/login)
--- ---------------------------------------------------------
-CREATE TABLE IF NOT EXISTS pelanggan (
-    id     BIGINT       NOT NULL AUTO_INCREMENT,
-    nama   VARCHAR(100) NOT NULL,
-    no_hp  VARCHAR(20)  NOT NULL,
-    email  VARCHAR(100) NULL,
-    alamat VARCHAR(255) NULL,
-    PRIMARY KEY (id),
-    KEY idx_pelanggan_no_hp (no_hp)
-) ENGINE = InnoDB;
-
--- ---------------------------------------------------------
--- Kendaraan
--- ---------------------------------------------------------
-CREATE TABLE IF NOT EXISTS kendaraan (
-    id           BIGINT      NOT NULL AUTO_INCREMENT,
-    pelanggan_id BIGINT      NOT NULL,
-    merk         VARCHAR(50) NOT NULL,
-    model        VARCHAR(50) NOT NULL,
-    plat_nomor   VARCHAR(15) NOT NULL,
-    tahun        INT         NOT NULL,
-    PRIMARY KEY (id),
-    UNIQUE KEY uk_kendaraan_plat (plat_nomor),
-    CONSTRAINT fk_kendaraan_pelanggan
-        FOREIGN KEY (pelanggan_id) REFERENCES pelanggan (id)
-) ENGINE = InnoDB;
-
--- ---------------------------------------------------------
--- Spare part
--- ---------------------------------------------------------
-CREATE TABLE IF NOT EXISTS spare_part (
-    id           BIGINT         NOT NULL AUTO_INCREMENT,
-    kode         VARCHAR(20)    NOT NULL,
-    nama         VARCHAR(100)   NOT NULL,
-    merk         VARCHAR(50)    NULL,
-    kategori     VARCHAR(20)    NOT NULL,
-    harga        DECIMAL(12, 2) NOT NULL,
-    stok         INT            NOT NULL,
-    stok_minimal INT            NOT NULL DEFAULT 3,
-    deskripsi    VARCHAR(255)   NULL,
-    PRIMARY KEY (id),
-    UNIQUE KEY uk_spare_part_kode (kode)
-) ENGINE = InnoDB;
-
--- ---------------------------------------------------------
--- Pesanan
--- ---------------------------------------------------------
-CREATE TABLE IF NOT EXISTS pesanan (
-    id             BIGINT       NOT NULL AUTO_INCREMENT,
-    kode           VARCHAR(30)  NOT NULL,
-    pelanggan_id   BIGINT       NOT NULL,
-    tanggal_dibuat DATETIME(6)  NOT NULL,
-    status         VARCHAR(20)  NOT NULL,
-    catatan        VARCHAR(255) NULL,
-    PRIMARY KEY (id),
-    UNIQUE KEY uk_pesanan_kode (kode),
-    CONSTRAINT fk_pesanan_pelanggan
-        FOREIGN KEY (pelanggan_id) REFERENCES pelanggan (id)
-) ENGINE = InnoDB;
-
--- ---------------------------------------------------------
--- Detail pesanan
--- ---------------------------------------------------------
-CREATE TABLE IF NOT EXISTS detail_pesanan (
-    id            BIGINT         NOT NULL AUTO_INCREMENT,
-    pesanan_id    BIGINT         NOT NULL,
-    spare_part_id BIGINT         NOT NULL,
-    jumlah        INT            NOT NULL,
-    harga_satuan  DECIMAL(12, 2) NOT NULL,
-    PRIMARY KEY (id),
-    CONSTRAINT fk_detail_pesanan
-        FOREIGN KEY (pesanan_id) REFERENCES pesanan (id) ON DELETE CASCADE,
-    CONSTRAINT fk_detail_spare_part
-        FOREIGN KEY (spare_part_id) REFERENCES spare_part (id)
-) ENGINE = InnoDB;
-
--- ---------------------------------------------------------
--- Pendaftaran servis (waiting list)
--- ---------------------------------------------------------
-CREATE TABLE IF NOT EXISTS pendaftaran_servis (
-    id               BIGINT       NOT NULL AUTO_INCREMENT,
-    kode_antrean     VARCHAR(30)  NOT NULL,
-    nomor_antrean    INT          NOT NULL,
-    pelanggan_id     BIGINT       NOT NULL,
-    kendaraan_id     BIGINT       NOT NULL,
-    jenis_servis     VARCHAR(30)  NOT NULL,
-    keluhan          VARCHAR(255) NOT NULL,
-    tanggal_diajukan DATETIME(6)  NOT NULL,
-    jadwal_servis    DATETIME(6)  NULL,
-    status           VARCHAR(20)  NOT NULL,
-    catatan_admin    VARCHAR(255) NULL,
-    PRIMARY KEY (id),
-    UNIQUE KEY uk_pendaftaran_kode (kode_antrean),
-    CONSTRAINT fk_pendaftaran_pelanggan
-        FOREIGN KEY (pelanggan_id) REFERENCES pelanggan (id),
-    CONSTRAINT fk_pendaftaran_kendaraan
-        FOREIGN KEY (kendaraan_id) REFERENCES kendaraan (id)
-) ENGINE = InnoDB;
-
--- =========================================================
--- Data awal
--- Password admin: admin123 (SHA-256)
--- =========================================================
-INSERT IGNORE INTO admin (nama, no_hp, username, password_hash, aktif)
-VALUES ('Admin Kaboy', '081234567890', 'admin',
-        '240be518fabd2724ddb6f04eeb1da5967448d7e831c08c8fa822809f74c720a9', b'1');
-
-INSERT IGNORE INTO spare_part (kode, nama, merk, kategori, harga, stok, stok_minimal, deskripsi)
-VALUES ('SP-001', 'Oli Mesin MPX2', 'AHM', 'OLI_CAIRAN', 48000.00, 20, 5,
-        'Oli mesin matic 0.8 liter'),
-       ('SP-002', 'Kampas Rem Depan', 'Aspira', 'MESIN', 35000.00, 10, 3,
-        'Kampas rem depan untuk motor matic'),
-       ('SP-003', 'Busi Iridium', 'NGK', 'KELISTRIKAN', 65000.00, 15, 3,
-        'Busi iridium performa stabil'),
-       ('SP-004', 'Filter Udara', 'Sakura', 'MESIN', 42000.00, 8, 3,
-        'Filter udara standar'),
-       ('SP-005', 'Lampu LED Depan', 'Autovision', 'KELISTRIKAN', 125000.00, 6, 2,
-        'Lampu LED hemat daya');
-
--- Data contoh pelanggan dan kendaraan agar GUI langsung bisa dicoba.
-INSERT IGNORE INTO pelanggan (id, nama, no_hp, email, alamat)
-VALUES (1, 'Budi Santoso', '081234567001', 'budi@example.com',
-        'Jl. Melati No. 12, Depok'),
-       (2, 'Siti Rahma', '081234567002', 'siti@example.com',
-        'Jl. Kenanga No. 8, Jakarta'),
-       (3, 'Agus Pratama', '081234567003', NULL,
-        'Jl. Mawar No. 21, Bekasi');
-
-INSERT IGNORE INTO kendaraan (id, pelanggan_id, merk, model, plat_nomor, tahun)
-VALUES (1, 1, 'Honda', 'Vario 125', 'B 1234 KGY', 2021),
-       (2, 2, 'Yamaha', 'NMAX', 'B 5678 KGY', 2022),
-       (3, 3, 'Honda', 'Beat', 'B 9012 KGY', 2020);
-```
-
-# Lampiran: Konfigurasi
-
-## db.properties
+## src/main/java/kaboygarage/web/LaporanWebController.java
 
 `$lang
-# Konfigurasi koneksi database MySQL/MariaDB (XAMPP)
-# Ubah nilainya jika MySQL memakai password atau port berbeda.
-db.url=jdbc:mysql://localhost:3306/kaboy_garage?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Jakarta&characterEncoding=UTF-8
-db.user=root
-db.password=
+package kaboygarage.web;
+
+import kaboygarage.util.ReportGenerator;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
+
+/**
+ * Endpoint web untuk laporan Kaboy Garage.
+ *
+ * <p>Tidak memakai login: cukup buka halaman utama lalu klik tombol laporan.
+ * PDF yang dihasilkan berisi ketiga laporan dalam satu file.</p>
+ */
+@RestController
+public class LaporanWebController {
+
+    private final ReportGenerator reportGenerator;
+
+    public LaporanWebController(ReportGenerator reportGenerator) {
+        this.reportGenerator = reportGenerator;
+    }
+
+    @GetMapping("/api/laporan/pdf")
+    public ResponseEntity<ByteArrayResource> unduhLaporanPdf() {
+        try {
+            byte[] pdf = reportGenerator.generateGabunganReportPdfBytes();
+
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.APPLICATION_PDF);
+            headers.setContentLength(pdf.length);
+            headers.setContentDisposition(ContentDisposition.inline()
+                    .filename("Laporan-Kaboy-Garage.pdf")
+                    .build());
+
+            return new ResponseEntity<>(new ByteArrayResource(pdf), headers, HttpStatus.OK);
+        } catch (Exception ex) {
+            throw new ResponseStatusException(
+                    HttpStatus.INTERNAL_SERVER_ERROR,
+                    "Gagal membuat laporan: " + ex.getMessage(), ex);
+        }
+    }
+}
+
 ```
 
-## build.bat
+## src/main/resources/application.properties
 
 `$lang
-@echo off
-setlocal
-cd /d "%~dp0"
+# ============================================================
+# Konfigurasi Kaboy Garage
+# Nilai dapat ditimpa dengan environment variable DB_URL, DB_USER, DB_PASSWORD
+# ============================================================
 
-set "JDBC=lib\mysql-connector-j-8.3.0.jar"
-if not exist "%JDBC%" (
-    echo [GAGAL] Driver JDBC tidak ditemukan: %JDBC%
-    echo Salin mysql-connector-j-8.3.0.jar ke folder lib.
-    pause
-    exit /b 1
-)
+# MySQL / MariaDB (XAMPP)
+spring.datasource.url=${DB_URL:jdbc:mysql://localhost:3306/kaboy_garage?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Jakarta&characterEncoding=UTF-8}
+spring.datasource.username=${DB_USER:root}
+spring.datasource.password=${DB_PASSWORD:}
+spring.datasource.driver-class-name=com.mysql.cj.jdbc.Driver
 
-if not exist build\classes mkdir build\classes
-if exist sources.txt del sources.txt
-dir /s /b src\*.java > sources.txt
+# JPA / Hibernate
+spring.jpa.hibernate.ddl-auto=update
+spring.jpa.show-sql=false
+spring.jpa.open-in-view=false
+spring.jpa.properties.hibernate.format_sql=true
+spring.jpa.properties.hibernate.use_sql_comments=true
 
-echo Mengompilasi aplikasi...
-javac --release 11 -encoding UTF-8 -cp "%JDBC%" -d build\classes @sources.txt
-if errorlevel 1 (
-    echo.
-    echo Kompilasi gagal.
-    pause
-    exit /b 1
-)
+# Web (halaman laporan di browser)
+server.port=8080
 
-echo Menjalankan GUI Kaboy Garage...
-java -cp "build\classes;%JDBC%" kaboygarage.gui.GuiMain
-endlocal
+# Logging
+logging.level.root=INFO
+logging.level.kaboygarage=INFO
+
 ```
 
-## setup_database.bat
+## src/test/java/kaboygarage/KaboyGarageApplicationTests.java
 
 `$lang
-@echo off
-setlocal
-cd /d "%~dp0"
+package kaboygarage;
 
-set "MYSQL=C:\xampp\mysql\bin\mysql.exe"
-if not exist "%MYSQL%" (
-    where mysql >nul 2>nul
-    if errorlevel 1 (
-        echo [GAGAL] mysql.exe tidak ditemukan.
-        echo Pastikan XAMPP terpasang di C:\xampp atau MySQL ada di PATH.
-        pause
-        exit /b 1
-    )
-    set "MYSQL=mysql"
-)
+import kaboygarage.model.Admin;
+import kaboygarage.repository.AdminRepository;
+import kaboygarage.repository.PendaftaranServisRepository;
+import kaboygarage.repository.PesananRepository;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.transaction.annotation.Transactional;
 
-echo ============================================================
-echo  Membuat database kaboy_garage dan mengisi data awal...
-echo ============================================================
-"%MYSQL%" -u root < "database\kaboy_garage.sql"
-if errorlevel 1 (
-    echo.
-    echo [GAGAL] Import database gagal.
-    echo Pastikan MySQL XAMPP sudah berjalan dan password root kosong.
-    pause
-    exit /b 1
-)
+import static org.assertj.core.api.Assertions.assertThat;
 
-echo.
-echo [OK] Database kaboy_garage siap dipakai.
-echo      Login GUI: admin / admin123
-echo ============================================================
-pause
-endlocal
+@SpringBootTest
+@ActiveProfiles("test")
+@Transactional
+class KaboyGarageApplicationTests {
+
+    @Autowired
+    private AdminRepository adminRepository;
+
+    @Autowired
+    private PesananRepository pesananRepository;
+
+    @Autowired
+    private PendaftaranServisRepository servisRepository;
+
+    @Test
+    void contextLoads() {
+        assertThat(adminRepository).isNotNull();
+    }
+
+    @Test
+    void adminBisaDisimpanDanDicari() {
+        Admin admin = new Admin("Admin Test", "081200000000", "admin-test",
+                "240be518fabd2724ddb6f04eeb1da5967448d7e831c08c8fa822809f74c720a9");
+        adminRepository.save(admin);
+
+        assertThat(adminRepository.findByUsername("admin-test")).isNotNull();
+    }
+
+    @Test
+    void countAktifMemakaiQueryEnumYangValid() {
+        // Memastikan query derived (bukan string literal) berjalan di Hibernate 6.
+        assertThat(pesananRepository.countAktif()).isZero();
+        assertThat(servisRepository.countAktif()).isZero();
+    }
+}
+
 ```
 
-## build.xml
+## src/test/java/kaboygarage/model/PesananTest.java
 
 `$lang
-<?xml version="1.0" encoding="UTF-8"?>
-<project name="KaboyGarage" default="default" basedir=".">
-    <description>Builds, tests, and runs the project KaboyGarage.</description>
-    <import file="nbproject/build-impl.xml"/>
-</project>
+package kaboygarage.model;
+
+import kaboygarage.exception.AplikasiException;
+import org.junit.jupiter.api.Test;
+
+import java.math.BigDecimal;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+class PesananTest {
+
+    private SparePart part(String kode, String harga) {
+        return new SparePart(kode, "Part " + kode, "Merk",
+                KategoriSparePart.MESIN, new BigDecimal(harga), 10);
+    }
+
+    @Test
+    void totalDihitungDariDetailDanHargaSnapshot() {
+        Pelanggan pelanggan = new Pelanggan("Budi", "0812", "budi@example.com", "Depok");
+        Pesanan pesanan = new Pesanan("PSN-1", pelanggan);
+        SparePart oli = part("SP-001", "48000");
+
+        pesanan.tambahDetail(oli, 2);
+        assertThat(pesanan.hitungTotal()).isEqualByComparingTo("96000");
+        assertThat(pesanan.hitungTotalItem()).isEqualTo(2);
+
+        oli.setHarga(new BigDecimal("50000"));
+        assertThat(pesanan.hitungTotal()).isEqualByComparingTo("96000");
+    }
+
+    @Test
+    void itemSamaDigabungJumlahnya() {
+        Pelanggan pelanggan = new Pelanggan("Budi", "0812", null, null);
+        Pesanan pesanan = new Pesanan("PSN-2", pelanggan);
+        SparePart oli = part("SP-001", "48000");
+
+        pesanan.tambahDetail(oli, 2);
+        pesanan.tambahDetail(oli, 3);
+
+        assertThat(pesanan.getDetail()).hasSize(1);
+        assertThat(pesanan.getDetail().get(0).getJumlah()).isEqualTo(5);
+    }
+
+    @Test
+    void alurStatusPesananDivalidasi() {
+        Pelanggan pelanggan = new Pelanggan("Budi", "0812", null, null);
+        Pesanan pesanan = new Pesanan("PSN-3", pelanggan);
+
+        pesanan.ubahStatus(StatusPesanan.DIPROSES);
+        pesanan.ubahStatus(StatusPesanan.SIAP_DIAMBIL);
+        pesanan.ubahStatus(StatusPesanan.SELESAI);
+
+        assertThat(pesanan.getStatus()).isEqualTo(StatusPesanan.SELESAI);
+        assertThat(pesanan.isSelesai()).isTrue();
+    }
+
+    @Test
+    void statusTidakBolehMelompat() {
+        Pelanggan pelanggan = new Pelanggan("Budi", "0812", null, null);
+        Pesanan pesanan = new Pesanan("PSN-4", pelanggan);
+
+        assertThatThrownBy(() -> pesanan.ubahStatus(StatusPesanan.SELESAI))
+                .isInstanceOf(AplikasiException.class);
+    }
+}
+
 ```
 
-## nbproject/project.properties
+## src/test/java/kaboygarage/model/SparePartTest.java
 
 `$lang
-annotation.processing.enabled=true
-annotation.processing.enabled.in.editor=false
-annotation.processing.processors.list=
-annotation.processing.run.all.processors=true
-annotation.processing.source.output=${build.generated.sources.dir}/ap-source-output
-application.title=KaboyGarage
-application.vendor=Raka Pratama
-build.classes.dir=${build.dir}/classes
-build.classes.excludes=**/*.java,**/*.form
-build.dir=build
-build.generated.dir=${build.dir}/generated
-build.generated.sources.dir=${build.dir}/generated-sources
-build.sysclasspath=ignore
-build.test.classes.dir=${build.dir}/test/classes
-build.test.results.dir=${build.dir}/test/results
-build.webapps.dir=${build.dir}/webapps
-debug.classpath=${run.classpath}
-debug.modulepath=\
-    ${run.modulepath}
-debug.test.classpath=${run.test.classpath}
-debug.test.modulepath=\
-    ${run.test.modulepath}
-dist.archive.excludes=
-dist.dir=dist
-dist.jar=${dist.dir}/KaboyGarage.jar
-dist.javadoc.dir=${dist.dir}/javadoc
-endorsed.classpath=
-excludes=
-includes=**
-jar.compress=false
-javac.classpath=lib/mysql-connector-j-8.3.0.jar
-javac.compilerargs=
-javac.deprecation=false
-javac.modulepath=
-javac.processormodulepath=
-javac.processorpath=${javac.classpath}
-javac.source=11
-javac.target=11
-javac.test.classpath=${javac.classpath}:${build.classes.dir}
-javac.test.modulepath=\
-    ${javac.modulepath}
-javac.test.processorpath=${javac.test.classpath}
-javadoc.additionalparam=
-javadoc.author=false
-javadoc.encoding=${source.encoding}
-javadoc.noindex=false
-javadoc.nonavbar=false
-javadoc.notree=false
-javadoc.private=false
-javadoc.splitindex=true
-javadoc.use=true
-javadoc.version=false
-javadoc.windowtitle=
-main.class=kaboygarage.gui.GuiMain
-manifest.file=manifest.mf
-meta.inf.dir=${src.dir}/META-INF
-mkdist.disabled=false
-platform.active=default_platform
-run.classpath=${javac.classpath}:${build.classes.dir}
-run.jvmargs=
-run.modulepath=\
-    ${javac.modulepath}
-run.test.classpath=${javac.test.classpath}:${build.test.classes.dir}
-run.test.modulepath=\
-    ${javac.test.modulepath}
-source.encoding=UTF-8
-src.dir=src
-test.src.dir=test
+package kaboygarage.model;
+
+import kaboygarage.exception.StokTidakCukupException;
+import org.junit.jupiter.api.Test;
+
+import java.math.BigDecimal;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+class SparePartTest {
+
+    private SparePart sparePart(int stok, int stokMinimal) {
+        SparePart part = new SparePart("SP-001", "Oli Mesin", "AHM",
+                KategoriSparePart.OLI_CAIRAN, new BigDecimal("48000"), stok);
+        part.setStokMinimal(stokMinimal);
+        return part;
+    }
+
+    @Test
+    void kurangiStokMengurangiJumlah() {
+        SparePart part = sparePart(10, 3);
+        part.kurangiStok(4);
+        assertThat(part.getStok()).isEqualTo(6);
+    }
+
+    @Test
+    void kurangiStokMelebihiJumlahDitolak() {
+        SparePart part = sparePart(2, 1);
+        assertThatThrownBy(() -> part.kurangiStok(3))
+                .isInstanceOf(StokTidakCukupException.class);
+        assertThat(part.getStok()).isEqualTo(2);
+    }
+
+    @Test
+    void statusStokSesuaiBatasMinimal() {
+        assertThat(sparePart(0, 3).getStatusStok()).isEqualTo("Habis");
+        assertThat(sparePart(2, 3).getStatusStok()).isEqualTo("Menipis");
+        assertThat(sparePart(5, 3).getStatusStok()).isEqualTo("Tersedia");
+    }
+}
+
 ```
+
+## src/test/java/kaboygarage/service/PelangganServiceTest.java
+
+`$lang
+package kaboygarage.service;
+
+import kaboygarage.exception.AplikasiException;
+import kaboygarage.model.Kendaraan;
+import kaboygarage.model.Pelanggan;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+@SpringBootTest
+@ActiveProfiles("test")
+@Transactional
+class PelangganServiceTest {
+
+    @Autowired
+    private PelangganService pelangganService;
+
+    @Autowired
+    private WaitingListService waitingListService;
+
+    private Pelanggan pelangganBaru(String suffix) {
+        Pelanggan pelanggan = new Pelanggan("Pelanggan " + suffix,
+                "0812" + suffix, suffix + "@example.com", "Jl. Uji");
+        pelangganService.simpan(pelanggan);
+        return pelanggan;
+    }
+
+    @Test
+    void pelangganTanpaRelasiBolehDihapus() {
+        Pelanggan pelanggan = pelangganBaru("000000010");
+        Long id = pelanggan.getId();
+
+        pelangganService.hapus(id);
+
+        assertThat(pelangganService.cari(id)).isNull();
+    }
+
+    @Test
+    void pelangganYangMasihPunyaKendaraanTidakBolehDihapus() {
+        Pelanggan pelanggan = pelangganBaru("000000011");
+        Kendaraan kendaraan = new Kendaraan(pelanggan, "Yamaha", "NMAX",
+                "B " + UUID.randomUUID().toString().substring(0, 8).toUpperCase(), 2023);
+        pelangganService.simpanKendaraan(kendaraan);
+
+        assertThatThrownBy(() -> pelangganService.hapus(pelanggan.getId()))
+                .isInstanceOf(AplikasiException.class)
+                .hasMessageContaining("masih memiliki kendaraan");
+
+        assertThat(pelangganService.cari(pelanggan.getId())).isNotNull();
+    }
+
+    @Test
+    void kendaraanYangPunyaRiwayatServisTidakBolehDihapus() {
+        Pelanggan pelanggan = pelangganBaru("000000012");
+        Kendaraan kendaraan = new Kendaraan(pelanggan, "Suzuki", "Nex II",
+                "B " + UUID.randomUUID().toString().substring(0, 8).toUpperCase(), 2021);
+        pelangganService.simpanKendaraan(kendaraan);
+        waitingListService.daftar(pelanggan, kendaraan,
+                kaboygarage.model.JenisServis.GANTI_OLI, "Riwayat servis");
+
+        assertThatThrownBy(() -> pelangganService.hapusKendaraan(kendaraan.getId()))
+                .isInstanceOf(AplikasiException.class)
+                .hasMessageContaining("riwayat servis");
+
+        assertThat(pelangganService.kendaraan(pelanggan.getId())).hasSize(1);
+    }
+}
+
+```
+
+## src/test/java/kaboygarage/service/PesananServiceIntegrationTest.java
+
+`$lang
+package kaboygarage.service;
+
+import kaboygarage.dto.ItemPesanan;
+import kaboygarage.exception.StokTidakCukupException;
+import kaboygarage.model.KategoriSparePart;
+import kaboygarage.model.Pelanggan;
+import kaboygarage.model.Pesanan;
+import kaboygarage.model.SparePart;
+import kaboygarage.model.StatusPesanan;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.util.Comparator;
+import java.util.List;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+@SpringBootTest
+@ActiveProfiles("test")
+@Transactional
+class PesananServiceIntegrationTest {
+
+    @Autowired
+    private PesananService pesananService;
+
+    @Autowired
+    private SparePartService sparePartService;
+
+    @Autowired
+    private PelangganService pelangganService;
+
+    private Pelanggan pelanggan;
+    private SparePart part;
+
+    @BeforeEach
+    void siapkanData() {
+        pelanggan = new Pelanggan("Pelanggan Uji", "081200000001",
+                "uji@example.com", "Jl. Uji No. 1");
+        pelangganService.simpan(pelanggan);
+
+        part = new SparePart("SP-UJI-" + UUID.randomUUID().toString().substring(0, 8),
+                "Oli Uji", "Merk Uji", KategoriSparePart.OLI_CAIRAN,
+                new BigDecimal("50000"), 10);
+        part.setStokMinimal(2);
+        sparePartService.simpan(part);
+    }
+
+    @Test
+    void buatPesananMengurangiStokDanMenggabungkanItemSama() {
+        Pesanan pesanan = pesananService.buatPesanan(pelanggan, List.of(
+                new ItemPesanan(part, 2),
+                new ItemPesanan(part, 1)), "Pesanan uji");
+
+        assertThat(pesanan.getId()).isNotNull();
+        assertThat(pesanan.getDetail()).hasSize(1);
+        assertThat(pesanan.getDetail().get(0).getJumlah()).isEqualTo(3);
+        assertThat(pesanan.hitungTotal()).isEqualByComparingTo("150000");
+        assertThat(sparePartService.cari(part.getId()).getStok()).isEqualTo(7);
+    }
+
+    @Test
+    void stokTidakCukupDitolakTanpaMengubahStok() {
+        assertThatThrownBy(() -> pesananService.buatPesanan(pelanggan,
+                List.of(new ItemPesanan(part, 11)), "Stok tidak cukup"))
+                .isInstanceOf(StokTidakCukupException.class);
+
+        assertThat(sparePartService.cari(part.getId()).getStok()).isEqualTo(10);
+    }
+
+    @Test
+    void pembatalanMengembalikanStok() {
+        Pesanan pesanan = pesananService.buatPesanan(pelanggan,
+                List.of(new ItemPesanan(part, 4)), null);
+        assertThat(sparePartService.cari(part.getId()).getStok()).isEqualTo(6);
+
+        pesananService.batalkan(pesanan.getId());
+
+        assertThat(pesananService.cari(pesanan.getId()).getStatus())
+                .isEqualTo(StatusPesanan.DIBATALKAN);
+        assertThat(sparePartService.cari(part.getId()).getStok()).isEqualTo(10);
+    }
+
+    @Test
+    void daftarTerbaruDiurutkanDariTanggalTerbaru() {
+        pesananService.buatPesanan(pelanggan, List.of(new ItemPesanan(part, 1)), "Pertama");
+        pesananService.buatPesanan(pelanggan, List.of(new ItemPesanan(part, 1)), "Kedua");
+
+        List<Pesanan> terbaru = pesananService.terbaru(5);
+
+        assertThat(terbaru).hasSize(2);
+        assertThat(terbaru).extracting(Pesanan::getTanggalDibuat)
+                .isSortedAccordingTo(Comparator.reverseOrder());
+    }
+}
+
+```
+
+## src/test/java/kaboygarage/service/WaitingListServiceTest.java
+
+`$lang
+package kaboygarage.service;
+
+import kaboygarage.exception.AplikasiException;
+import kaboygarage.model.JenisServis;
+import kaboygarage.model.Kendaraan;
+import kaboygarage.model.Pelanggan;
+import kaboygarage.model.PendaftaranServis;
+import kaboygarage.model.StatusServis;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDateTime;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+@SpringBootTest
+@ActiveProfiles("test")
+@Transactional
+class WaitingListServiceTest {
+
+    @Autowired
+    private WaitingListService waitingListService;
+
+    @Autowired
+    private PelangganService pelangganService;
+
+    private Pelanggan pelanggan;
+    private Kendaraan kendaraan;
+
+    @BeforeEach
+    void siapkanData() {
+        pelanggan = new Pelanggan("Pelanggan Servis", "081200000002",
+                "servis@example.com", "Jl. Servis No. 2");
+        pelangganService.simpan(pelanggan);
+
+        kendaraan = new Kendaraan(pelanggan, "Honda", "Vario",
+                "B " + UUID.randomUUID().toString().substring(0, 8).toUpperCase(), 2022);
+        pelangganService.simpanKendaraan(kendaraan);
+    }
+
+    @Test
+    void nomorAntreanHarianTidakBertabrakWalauAdaPembatalan() {
+        PendaftaranServis pertama = waitingListService.daftar(
+                pelanggan, kendaraan, JenisServis.SERVIS_RINGAN, "Keluhan pertama");
+        PendaftaranServis kedua = waitingListService.daftar(
+                pelanggan, kendaraan, JenisServis.GANTI_OLI, "Keluhan kedua");
+
+        assertThat(pertama.getNomorAntrean()).isEqualTo(1);
+        assertThat(kedua.getNomorAntrean()).isEqualTo(2);
+
+        waitingListService.batalkan(pertama.getId());
+
+        PendaftaranServis ketiga = waitingListService.daftar(
+                pelanggan, kendaraan, JenisServis.TUNE_UP, "Keluhan ketiga");
+        assertThat(ketiga.getNomorAntrean()).isEqualTo(3);
+    }
+
+    @Test
+    void kendaraanMilikPelangganLainDitolak() {
+        Pelanggan lain = new Pelanggan("Pelanggan Lain", "081200000003",
+                "lain@example.com", "Jl. Lain No. 3");
+        pelangganService.simpan(lain);
+
+        assertThatThrownBy(() -> waitingListService.daftar(
+                lain, kendaraan, JenisServis.SERVIS_RINGAN, "Keluhan"))
+                .isInstanceOf(AplikasiException.class)
+                .hasMessageContaining("bukan milik pelanggan");
+    }
+
+    @Test
+    void penjadwalanMengubahStatusKeDijadwalkan() {
+        PendaftaranServis pendaftaran = waitingListService.daftar(
+                pelanggan, kendaraan, JenisServis.SERVIS_BESAR, "Keluhan besar");
+        assertThat(pendaftaran.getStatus()).isEqualTo(StatusServis.MENUNGGU);
+
+        LocalDateTime jadwal = LocalDateTime.now().plusDays(1)
+                .withHour(9).withMinute(0).withSecond(0).withNano(0);
+        waitingListService.jadwalkan(pendaftaran.getId(), jadwal);
+
+        PendaftaranServis tersimpan = waitingListService.cari(pendaftaran.getId());
+        assertThat(tersimpan.getStatus()).isEqualTo(StatusServis.DIJADWALKAN);
+        assertThat(tersimpan.getJadwalServis()).isEqualTo(jadwal);
+        assertThat(tersimpan.getEstimasiSelesai()).isEqualTo(jadwal.plusMinutes(180));
+    }
+}
+
+```
+
+## src/test/java/kaboygarage/util/ValidasiTest.java
+
+`$lang
+package kaboygarage.util;
+
+import kaboygarage.exception.AplikasiException;
+import org.junit.jupiter.api.Test;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+class ValidasiTest {
+
+    @Test
+    void parseHargaMendukungFormatIndonesiaDanDesimal() {
+        assertThat(Validasi.parseHarga("48000")).isEqualByComparingTo("48000");
+        assertThat(Validasi.parseHarga("48.000")).isEqualByComparingTo("48000");
+        assertThat(Validasi.parseHarga("48.000,50")).isEqualByComparingTo("48000.50");
+        assertThat(Validasi.parseHarga("48000,50")).isEqualByComparingTo("48000.50");
+        assertThat(Validasi.parseHarga("48000.50")).isEqualByComparingTo("48000.50");
+        assertThat(Validasi.parseHarga("Rp 1.250.000")).isEqualByComparingTo("1250000");
+    }
+
+    @Test
+    void parseHargaNolAtauNegatifDitolak() {
+        assertThatThrownBy(() -> Validasi.parseHarga("0"))
+                .isInstanceOf(AplikasiException.class);
+        assertThatThrownBy(() -> Validasi.parseHarga("-1000"))
+                .isInstanceOf(AplikasiException.class);
+    }
+
+    @Test
+    void parseHargaBukanAngkaDitolak() {
+        assertThatThrownBy(() -> Validasi.parseHarga("abc"))
+                .isInstanceOf(AplikasiException.class);
+    }
+}
+
+```
+
+## src/test/resources/application-test.properties
+
+`$lang
+spring.datasource.url=jdbc:h2:mem:kaboy_test;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1
+spring.datasource.driver-class-name=org.h2.Driver
+spring.datasource.username=sa
+spring.datasource.password=
+spring.jpa.hibernate.ddl-auto=create-drop
+spring.jpa.database-platform=org.hibernate.dialect.H2Dialect
+spring.jpa.show-sql=false
+spring.main.web-application-type=none
+logging.level.root=WARN
+
+```
+
 

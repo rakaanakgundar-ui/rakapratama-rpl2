@@ -2,27 +2,36 @@
 setlocal
 cd /d "%~dp0"
 
-set "JDBC=lib\mysql-connector-j-8.3.0.jar"
-if not exist "%JDBC%" (
-    echo [GAGAL] Driver JDBC tidak ditemukan: %JDBC%
-    echo Salin mysql-connector-j-8.3.0.jar ke folder lib.
-    pause
-    exit /b 1
+set "MVN=mvn.cmd"
+where mvn.cmd >nul 2>nul
+if errorlevel 1 (
+    if exist "%USERPROFILE%\maven\apache-maven-3.9.6\bin\mvn.cmd" (
+        set "MVN=%USERPROFILE%\maven\apache-maven-3.9.6\bin\mvn.cmd"
+    ) else if exist "%~dp0mvnw.cmd" (
+        set "MVN=%~dp0mvnw.cmd"
+    ) else (
+        echo [GAGAL] Maven tidak ditemukan.
+        echo Install Maven 3.9+ dan pastikan perintah "mvn" ada di PATH,
+        echo atau jalankan lewat NetBeans / IntelliJ.
+        pause
+        exit /b 1
+    )
 )
 
-if not exist build\classes mkdir build\classes
-if exist sources.txt del sources.txt
-dir /s /b src\*.java > sources.txt
-
-echo Mengompilasi aplikasi...
-javac --release 11 -encoding UTF-8 -cp "%JDBC%" -d build\classes @sources.txt
+echo ============================================================
+echo  Build Kaboy Garage
+echo ============================================================
+call "%MVN%" -B clean package -DskipTests
 if errorlevel 1 (
     echo.
-    echo Kompilasi gagal.
+    echo [GAGAL] Build gagal.
     pause
     exit /b 1
 )
 
-echo Menjalankan GUI Kaboy Garage...
-java -cp "build\classes;%JDBC%" kaboygarage.gui.GuiMain
+echo.
+echo ============================================================
+echo  Menjalankan aplikasi (Swing + web http://localhost:8080)
+echo ============================================================
+call "%MVN%" spring-boot:run
 endlocal

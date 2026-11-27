@@ -1,9 +1,15 @@
 ﻿============================================================
- DEMO OUTPUT - KABOY GARAGE (DESKTOP SWING + JDBC)
- Tanggal: 2026-10-30 09:36:52
+HASIL SMOKE TEST KABOY GARAGE (OUTPUT ASLI)
 ============================================================
+Dijalankan dengan Maven 3.9.6 / Java 17, MySQL (XAMPP, MariaDB 10.11.16)
+pada database `kaboy_garage`.
 
->>> java kaboygarage.tools.SmokeTest
+Perintah:
+  mvn -B -q compile exec:java -Dexec.mainClass=kaboygarage.tools.SmokeTest
+
+------------------------------------------------------------
+SMOKE TEST DATABASE + SERVICE
+------------------------------------------------------------
 Database : MySQL 5.5.5-10.11.16-MariaDB
 [OK] login admin / admin123
 [OK] polymorphism Admin.getPeran()
@@ -30,14 +36,30 @@ Database : MySQL 5.5.5-10.11.16-MariaDB
 [OK] status servis DIJADWALKAN -> DIKERJAKAN
 [OK] status servis DIKERJAKAN -> SELESAI
 [OK] statistik dashboard terbaca
-           spare part=5, pesanan aktif=0, antrean aktif=0, pelanggan=4
+           spare part=5, pesanan aktif=1, antrean aktif=1, pelanggan=4
 
 SEMUA SMOKE TEST LULUS.
 
 Membersihkan data uji...
 [OK] data uji dibersihkan
 
+------------------------------------------------------------
+GUI SMOKE TEST
+------------------------------------------------------------
+Perintah:
+  mvn -B -q exec:java -Dexec.mainClass=kaboygarage.tools.GuiSmokeTest
 
->>> java kaboygarage.tools.GuiSmokeTest
-GUI SMOKE TEST LULUS.
+SEMUA GUI SMOKE TEST LULUS.
 
+------------------------------------------------------------
+UNIT + INTEGRATION TEST (H2, TANPA MYSQL)
+------------------------------------------------------------
+Perintah:
+  mvn -B test
+
+Tests run: 23, Failures: 0, Errors: 0, Skipped: 0
+BUILD SUCCESS
+
+Catatan: angka "pelanggan=4" pada smoke test adalah data uji yang dibuat
+saat pengujian; datanya dihapus lagi oleh routine bersihkan() di akhir test.
+============================================================

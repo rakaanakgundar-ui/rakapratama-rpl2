@@ -11,20 +11,26 @@
     <packaging>jar</packaging>
 
     <name>Kaboy Garage</name>
-    <description>Desktop Swing application for motorcycle service garage management with Hibernate</description>
+    <description>Aplikasi desktop Java Swing + Spring Boot + JPA + JasperReports untuk manajemen bengkel Kaboy Garage</description>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <maven.compiler.source>11</maven.compiler.source>
-        <maven.compiler.target>11</maven.compiler.target>
+        <maven.compiler.release>17</maven.compiler.release>
         <spring-boot.version>3.1.5</spring-boot.version>
     </properties>
 
     <dependencies>
-        <!-- Spring Boot Data JPA (includes Hibernate + Jakarta Persistence) -->
+        <!-- Spring Boot Data JPA (Hibernate + Jakarta Persistence) -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-data-jpa</artifactId>
+            <version>${spring-boot.version}</version>
+        </dependency>
+
+        <!-- Spring Boot Web: halaman laporan berbasis browser -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-web</artifactId>
             <version>${spring-boot.version}</version>
         </dependency>
 
@@ -35,43 +41,85 @@
             <version>8.3.0</version>
         </dependency>
 
-        <!-- Spring Boot Logging (SLF4J + Logback built-in) -->
+        <!-- JasperReports: engine + viewer + export PDF -->
+        <dependency>
+            <groupId>net.sf.jasperreports</groupId>
+            <artifactId>jasperreports</artifactId>
+            <version>6.21.5</version>
+        </dependency>
+
+        <!-- Font JasperReports agar tampilan/PDF konsisten -->
+        <dependency>
+            <groupId>net.sf.jasperreports</groupId>
+            <artifactId>jasperreports-fonts</artifactId>
+            <version>6.21.5</version>
+        </dependency>
+
+        <!-- Test: JUnit 5, AssertJ, Mockito, Spring Test -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-logging</artifactId>
+            <artifactId>spring-boot-starter-test</artifactId>
             <version>${spring-boot.version}</version>
+            <scope>test</scope>
+        </dependency>
+
+        <!-- Database in-memory untuk integration test tanpa MySQL -->
+        <dependency>
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
+            <version>2.2.224</version>
+            <scope>test</scope>
         </dependency>
     </dependencies>
 
     <build>
-        <sourceDirectory>src</sourceDirectory>
         <resources>
             <resource>
-                <directory>src</directory>
+                <directory>src/main/resources</directory>
+            </resource>
+            <!-- Sertakan desain laporan ke dalam JAR agar bisa dibaca dari classpath -->
+            <resource>
+                <directory>Reports</directory>
+                <targetPath>reports</targetPath>
+                <filtering>false</filtering>
                 <includes>
-                    <include>**/*.properties</include>
-                    <include>**/*.xml</include>
+                    <include>**/*.jrxml</include>
                 </includes>
             </resource>
         </resources>
+
         <plugins>
-            <!-- Maven Compiler Plugin -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
                 <version>3.11.0</version>
                 <configuration>
-                    <source>11</source>
-                    <target>11</target>
+                    <release>17</release>
+                    <encoding>UTF-8</encoding>
+                    <parameters>true</parameters>
+                </configuration>
+            </plugin>
+
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-resources-plugin</artifactId>
+                <version>3.3.1</version>
+                <configuration>
                     <encoding>UTF-8</encoding>
                 </configuration>
             </plugin>
 
-            <!-- Spring Boot Maven Plugin for executable JAR -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <version>3.2.2</version>
+            </plugin>
+
+            <!-- Spring Boot executable JAR -->
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
-                <version>3.1.5</version>
+                <version>${spring-boot.version}</version>
                 <configuration>
                     <mainClass>kaboygarage.KaboyGarageApplication</mainClass>
                 </configuration>
@@ -84,14 +132,11 @@
                 </executions>
             </plugin>
 
-            <!-- Maven Resources Plugin -->
+            <!-- Untuk menjalankan SmokeTest manual: mvn exec:java -Dexec.mainClass=... -->
             <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-resources-plugin</artifactId>
-                <version>3.3.1</version>
-                <configuration>
-                    <encoding>UTF-8</encoding>
-                </configuration>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>exec-maven-plugin</artifactId>
+                <version>3.1.0</version>
             </plugin>
         </plugins>
     </build>

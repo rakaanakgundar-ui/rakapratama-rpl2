@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kaboy Garage - Laporan</title>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-family: "Segoe UI", Arial, sans-serif;
+            background: linear-gradient(135deg, #fff4e6 0%, #f8f9fa 100%);
+            color: #212529;
+        }
+        .card {
+            width: min(620px, 92vw);
+            background: #fff;
+            border-radius: 18px;
+            box-shadow: 0 18px 45px rgba(0, 0, 0, .10);
+            overflow: hidden;
+        }
+        .header {
+            background: linear-gradient(135deg, #e8590c 0%, #f76707 100%);
+            color: #fff;
+            padding: 30px 34px;
+        }
+        .header h1 { margin: 0 0 6px; font-size: 24px; }
+        .header p { margin: 0; opacity: .92; font-size: 14px; }
+        .body { padding: 30px 34px 34px; }
+        .badge {
+            display: inline-block;
+            background: #fff3e0;
+            color: #d9480f;
+            font-size: 12px;
+            font-weight: 700;
+            padding: 6px 12px;
+            border-radius: 999px;
+            margin-bottom: 18px;
+        }
+        .body p { line-height: 1.65; color: #495057; font-size: 15px; }
+        .list {
+            margin: 18px 0 26px;
+            padding-left: 20px;
+            color: #495057;
+            font-size: 14px;
+        }
+        .list li { margin-bottom: 6px; }
+        .actions { display: flex; flex-wrap: wrap; gap: 12px; }
+        a.btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 44px;
+            padding: 0 22px;
+            border-radius: 10px;
+            text-decoration: none;
+            font-weight: 700;
+            font-size: 14px;
+        }
+        .btn-primary { background: #f76707; color: #fff; }
+        .btn-primary:hover { background: #e8590c; }
+        .btn-secondary { background: #e9ecef; color: #343a40; }
+        .btn-secondary:hover { background: #dee2e6; }
+        .note {
+            margin-top: 22px;
+            padding: 14px 16px;
+            background: #f8f9fa;
+            border-left: 4px solid #f76707;
+            border-radius: 8px;
+            font-size: 13px;
+            color: #6c757d;
+        }
+        code { background: #f1f3f5; padding: 2px 6px; border-radius: 4px; }
+    </style>
+</head>
+<body>
+<div class="card">
+    <div class="header">
+        <h1>Laporan Kaboy Garage</h1>
+        <p>Akses laporan langsung dari browser, tanpa login admin.</p>
+    </div>
+    <div class="body">
+        <span class="badge">Satu PDF berisi 3 laporan</span>
+        <p>
+            Laporan Pelanggan, Pesanan, dan Spare Part digabung dalam <strong>satu tampilan PDF</strong>.
+            Data diambil langsung dari database <code>kaboy_garage</code>.
+        </p>
+        <ul class="list">
+            <li>Laporan Pelanggan</li>
+            <li>Laporan Pesanan</li>
+            <li>Laporan Spare Part</li>
+        </ul>
+        <div class="actions">
+            <a class="btn btn-primary" href="/api/laporan/pdf" target="_blank" rel="noopener">
+                Lihat Laporan PDF
+            </a>
+            <a class="btn btn-secondary" href="/api/laporan/pdf" download="Laporan-Kaboy-Garage.pdf">
+                Unduh PDF
+            </a>
+        </div>
+        <div class="note">
+            PDF akan terbuka di tab baru. Gunakan menu <strong>Cetak</strong> atau ikon unduh pada
+            PDF viewer browser untuk menyimpan/mencetaknya.
+        </div>
+    </div>
+</div>
+</body>
+</html>

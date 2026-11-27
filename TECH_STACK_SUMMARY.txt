@@ -1,0 +1,96 @@
+================================================================================
+KABOY GARAGE - TECH STACK SUMMARY
+================================================================================
+
+1. RUNTIME & BUILD
+================================================================================
+  Java:                   17 (maven.compiler.release=17)
+  Spring Boot:            3.1.5
+  Maven:                  3.9+ (wrapper 3.3.4: mvnw / mvnw.cmd)
+  MySQL connector:        mysql-connector-j 8.3.0
+  Database:               MySQL/MariaDB via XAMPP, port 3306
+  Build output:           target/kaboy-garage-1.0.0.jar (executable JAR)
+
+  Plugin Maven:
+    maven-compiler-plugin    3.11.0
+    maven-resources-plugin   3.3.1
+    maven-surefire-plugin    3.2.2
+    spring-boot-maven-plugin 3.1.5 (repackage)
+    exec-maven-plugin        3.1.0 (SmokeTest / GuiSmokeTest)
+    maven-wrapper-plugin     3.3.4
+
+2. DEPENDENCIES UTAMA
+================================================================================
+  spring-boot-starter-data-jpa  3.1.5  -> Hibernate 6.2.13 + Jakarta Persistence
+  spring-boot-starter-web       3.1.5  -> Tomcat embedded + endpoint JSON/PDF
+  mysql-connector-j             8.3.0  -> JDBC driver
+  jasperreports                 6.21.5 -> compile, fill, export PDF
+  jasperreports-fonts           6.21.5 -> font laporan
+  spring-boot-starter-test      3.1.5  -> JUnit 5, AssertJ, Mockito (test)
+  h2                            2.2.224 -> DB in-memory (test)
+
+3. APLIKASI
+================================================================================
+  Nama kelas utama:  kaboygarage.KaboyGarageApplication
+  Entry point GUI:   LoginFrame -> MainFrame (SwingUtilities.invokeLater)
+  Framework:         Spring Boot mengelola semua bean & transaksi
+  Dependency injection: field/constructor injection pada service & GUI
+  UI:                Java Swing + Nimbus Look & Feel
+  Web:               http://localhost:8080 (index.html)
+  Endpoint PDF:      GET /api/laporan/pdf (tanpa login, sesuai desain laporan cepat)
+
+  Alur start:
+    1. SpringApplication.run(KaboyGarageApplication.class, args)
+    2. ApplicationContext disimpan ke ApplicationContextHolder
+    3. SwingUtilities.invokeLater() menampilkan LoginFrame di EDT
+    4. Login sukses -> MainFrame memakai service bean Spring
+    5. Server web tetap hidup di port 8080
+
+4. DATABASE
+================================================================================
+  Nama database:     kaboy_garage
+  Konfigurasi:       src/main/resources/application.properties
+  Override:          environment variable DB_URL, DB_USER, DB_PASSWORD
+  DDL:               spring.jpa.hibernate.ddl-auto=update
+  SQL seed:          database/kaboy_garage.sql (setup_database.bat)
+  Dialect:           auto (Hibernate 6), tidak pakai property deprecated
+
+  Tabel:
+    admin              id, nama, no_hp, username, password_hash, aktif
+    pelanggan          id, nama, no_hp, email, alamat
+    kendaraan          id, pelanggan_id, merk, model, plat_nomor, tahun
+    spare_part         id, kode, nama, merk, kategori, harga, stok,
+                       stok_minimal, deskripsi
+    pesanan            id, kode, pelanggan_id, tanggal_dibuat, status, catatan
+    detail_pesanan     id, pesanan_id, spare_part_id, jumlah, harga_satuan
+    pendaftaran_servis id, kode_antrean, nomor_antrean, pelanggan_id,
+                       kendaraan_id, jenis_servis, keluhan, tanggal_diajukan,
+                       jadwal_servis, status, catatan_admin
+
+  Relasi: JPA ManyToOne/OneToMany tanpa cascade delete (riwayat dijaga service).
+  Locking: SparePartRepository.findByIdForUpdate() -> PESSIMISTIC_WRITE.
+
+5. TESTING
+================================================================================
+  Unit test:        model (SparePart, Pesanan), util (Validasi)
+  Integration test: PesananService, WaitingListService, PelangganService,
+                    context Spring Boot
+  Profil test:      src/test/resources/application-test.properties (H2)
+  Perintah:         mvnw.cmd test
+  Smoke test:       SmokeTest (MySQL nyata), GuiSmokeTest (inisialisasi Swing)
+  Hasil terakhir:   23 test, 0 failure, 0 error; kedua smoke test LULUS
+
+6. LAPORAN
+================================================================================
+  Desain:           Reports/PelangganReport.jrxml
+                    Reports/PesananReport.jrxml
+                    Reports/SparepartReport.jrxml
+  Classpath:        /reports/*.jrxml (disalin dari folder Reports saat build)
+  Fallback:         folder Reports/ relatif terhadap working directory
+  Viewer:           JasperViewer (desktop) / PDF inline (web)
+  Font:             jasperreports-fonts 6.21.5
+
+================================================================================
+Generated: 2026-11-27
+Project: rakapratama-rpl2 / Kaboy Garage
+================================================================================

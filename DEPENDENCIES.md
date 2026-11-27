@@ -1,82 +1,78 @@
-# Dependensi — KaboyGarage
+# Dependensi - Kaboy Garage
 
 ## Wajib
 
-| Komponen | Versi | Peran | Lokasi |
-|----------|-------|-------|--------|
-| **JDK** | 11 / 17 / 21 | Compiler & runtime | System PATH |
-| **MySQL / MariaDB** | 5.7+ | Database server | XAMPP |
-| **mysql-connector-j** | 8.3.0 | JDBC driver | `lib/mysql-connector-j-8.3.0.jar` |
+| Komponen | Versi | Peran | Sumber |
+|---|---|---|---|
+| **JDK** | 17+ | Compiler & runtime | Terpasang di sistem / JAVA_HOME |
+| **Maven** | 3.9+ | Build & dependency manager | PATH atau `mvnw.cmd` (wrapper) |
+| **MySQL / MariaDB** | 5.7+ / 10.x | Database server | XAMPP / server lain |
 
-## Build Tools
+## Dependensi runtime (pom.xml)
 
-| Tool | Versi | Peran |
-|------|-------|-------|
-| **NetBeans** | 17+ | IDE (Ant runner) |
-| **Ant** | 1.10+ | Build automation (built-in NetBeans) |
+| Dependency | Versi | Fungsi |
+|---|---|---|
+| `spring-boot-starter-data-jpa` | 3.1.5 | JPA/Hibernate, repository, transaksi |
+| `spring-boot-starter-web` | 3.1.5 | Endpoint PDF & halaman statis |
+| `mysql-connector-j` | 8.3.0 | Driver JDBC MySQL |
+| `jasperreports` | 6.21.5 | Compile/fill/export laporan |
+| `jasperreports-fonts` | 6.21.5 | Font konsisten di viewer & PDF |
+
+Spring Boot starter juga membawa SLF4J + Logback, Jackson, dan Tomcat
+embedded secara transatif. Tidak ada JAR di folder `lib/` yang perlu di-copy
+manual; semuanya diunduh Maven ke `~/.m2/repository`.
+
+## Dependensi test
+
+| Dependency | Versi | Fungsi |
+|---|---|---|
+| `spring-boot-starter-test` | 3.1.5 | JUnit 5, AssertJ, Mockito, Spring Test |
+| `h2` | 2.2.224 | Database in-memory untuk test, tanpa MySQL |
 
 ## Opsional
 
 | Tool | Kegunaan |
-|------|----------|
-| **XAMPP** | Paket MySQL + phpMyAdmin |
-| **Git** | Version control |
-
-## Setup
-
-### 1. JDK
-```bash
-java -version
-```
-Pastikan JDK 11+ terinstall dan PATH ter-set.
-
-### 2. MySQL (XAMPP)
-- Download XAMPP dari https://www.apachefriends.org
-- Install, lalu mulai **MySQL** dari Control Panel
-- Default: user=`root`, password=kosong, port=3306
-
-### 3. mysql-connector-j
-Sudah ada di `lib/mysql-connector-j-8.3.0.jar`. NetBeans otomatis include dalam classpath Ant.
-
-### 4. NetBeans + Ant
-- NetBeans 17+ sudah include Ant
-- File konfigurasi: `nbproject/project.properties` (sudah dikonfigurasi)
+|---|---|
+| XAMPP | MySQL + phpMyAdmin |
+| Jaspersoft Studio 6.21.x | Mengedit file `.jrxml` |
+| NetBeans / IntelliJ | IDE; cukup import project sebagai **Maven** |
+| Git | Version control |
 
 ## Verifikasi
 
-```bash
-# Cek JDK
+```bat
 java -version
-
-# Cek MySQL berjalan
-netstat -an | find ":3306"    (Windows)
-netstat -an | grep ":3306"    (Linux/Mac)
-
-# Cek JDBC driver
-cd lib && ls -la mysql-connector-j-8.3.0.jar
+mvnw.cmd -v
+netstat -an | find ":3306"
 ```
+
+## Override koneksi database
+
+Ubah environment variable sebelum menjalankan aplikasi:
+
+```bat
+set DB_URL=jdbc:mysql://localhost:3306/kaboy_garage?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Jakarta&characterEncoding=UTF-8
+set DB_USER=root
+set DB_PASSWORD=rahasia
+mvnw.cmd spring-boot:run
+```
+
+Atau edit langsung `src/main/resources/application.properties`.
+
+## Catatan kompatibilitas
+
+- Compile target **Java 17** (`maven.compiler.release=17`).
+- Spring Boot 3.1.5 **tidak berjalan di Java 11**.
+- Plugin Maven: compiler 3.11.0, resources 3.3.1, surefire 3.2.2,
+  spring-boot 3.1.5, exec 3.1.0, wrapper 3.3.4.
 
 ## Troubleshooting
 
 | Error | Penyebab | Solusi |
-|-------|----------|--------|
-| `java: command not found` | JDK tidak di PATH | Install JDK, set JAVA_HOME |
-| `Communications link failure` | MySQL offline / port salah | Start MySQL XAMPP, cek port 3306 |
-| `ClassNotFoundException: com.mysql.cj.jdbc.Driver` | Driver tidak di classpath | Pastikan `lib/mysql-connector-j-8.3.0.jar` ada |
-| Build gagal di NetBeans | Ant path salah | Tools → Options → Java → Ant Home, pilih NetBeans Ant |
-
-## Override Koneksi DB
-
-Edit `db.properties` atau pakai JVM args:
-```bash
-java -Dkaboy.db.user=root -Dkaboy.db.password=rahasia \
-     -cp "build\classes;lib\mysql-connector-j-8.3.0.jar" \
-     kaboygarage.gui.GuiMain
-```
-
-## Catatan Kompatibilitas
-
-- Project dikompilasi ke **Java 11** (`javac.source=11`)
-- Berjalan di **Java 11 / 17 / 21** (forward-compatible)
-- Swing built-in (sejak Java 1.1)
-- Tidak perlu library UI tambahan (Nimbus Look & Feel adalah standard)
+|---|---|---|
+| `UnsupportedClassVersionError` | JDK < 17 | Install JDK 17+ |
+| `mvn: command not found` | Maven belum di PATH | Pakai `mvnw.cmd` / `build.bat` |
+| `Communications link failure` | MySQL mati / port salah | Start MySQL XAMPP, cek 3306 |
+| `Access denied for user 'root'` | Password root tidak kosong | Set `DB_PASSWORD` |
+| `ClassNotFoundException: com.mysql.cj.jdbc.Driver` | Dependency belum terunduh | `mvnw.cmd clean package` (online sekali) |
+| `File laporan tidak ditemukan` | `.jrxml` tidak ikut ke classpath | Pastikan folder `Reports/` ada saat build |
